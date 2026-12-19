@@ -1,0 +1,34 @@
+0.4.2 Command @ModuleMessage
+0.4.2 ParticleBehavesLike @Web
+0.4.2 ParticleSystemBehavesLike @Web
+0.4.3 Stat @TintColor
+0.4.3 Stat @TintIntensity
+0.4.4 Stat @BuildTime
+0.4.5 Wave emitting_weapon_index
+0.4.8 ModuleSource @Bot
+0.4.8 ShieldType idle_anim
+0.4.8 ShieldType idle_anim_yellow
+0.4.8 ShieldType idle_anim_red
+0.4.8 ShieldType idle_anim_damaged
+0.4.8 ShieldType idle_anim_damaged_yellow
+0.4.8 ShieldType idle_anim_damaged_red
+0.4.8 ShieldType idle_anim_offline_action 01
+0.4.8 ShieldType idle_anim_temporal_action 01
+0.4.8 ShieldType allow_transfer
+0.4.8 ShieldType allow_transfer_convert
+0.4.8 TeamScriptState phobos_wait_no_target_attempts
+0.4.8 TeamScriptState phobos_wait_no_target_counter
+0.4.8 TeamScriptState phobos_wait_no_target_timer ffffffff00000000
+0.4.8 TeamScriptState phobos_attack_item
+0.4.8 TeamScriptState phobos_last_kill_was_team_target
+0.4.9 Command @QueueProductionAtFactory
+0.4.9 Command @CancelProductionAtFactory
+0.4.9 Command @SuspendProductionAtFactory
+0.4.9 FactoryHolder @PlayerBuilding
+0.4.9 JumpjetFlightParams climb_ignore_building
+0.4.9 JumpjetFlightParams rotate_on_crash 01
+0.4.9 JumpjetFlightParams allow_layer_deviation 01
+0.5.0 AnimObject from_death_unit
+0.5.0 AnimObject death_unit_facing
+0.5.0 AnimObject death_unit_has_turret
+0.5.0 AnimObject death_unit_turret_facing

@@ -1,0 +1,3 @@
+/schemas/*.txt text eol=lf
+*.zlib binary
+*.png binary

@@ -1,0 +1,135 @@
+{
+  "_version": 2,
+  "wire.missing_manager_schema": {
+    "zh-CN": "存档格式定义中缺少单位状态表",
+    "en": "The save format definition is missing its entity state tables"
+  },
+  "wire.invalid_manager_schema": {
+    "zh-CN": "存档格式中的单位状态表定义无效",
+    "en": "The entity state table definition is invalid"
+  },
+  "wire.create_failed": {
+    "zh-CN": "内存不足，无法建立新存档",
+    "en": "Not enough memory to create the new save"
+  },
+  "wire.invalid_body": {
+    "zh-CN": "存档正文校验失败，偏移 0x%{offset}",
+    "en": "Save data failed validation at offset 0x%{offset}"
+  },
+  "wire.unexpected_eof": {
+    "zh-CN": "文件意外结束",
+    "en": "The save file ended unexpectedly"
+  },
+  "wire.collection_length": {
+    "zh-CN": "集合长度越界",
+    "en": "The collection length exceeds the remaining data"
+  },
+  "wire.invalid_tag": {
+    "zh-CN": "无效的布尔值或可选标记 %{value}",
+    "en": "Invalid boolean or option tag %{value}"
+  },
+  "wire.overlapping_fields": {
+    "zh-CN": "存档字段重叠",
+    "en": "Save fields overlap"
+  },
+  "wire.nesting_depth": {
+    "zh-CN": "存档嵌套层次过深",
+    "en": "The save data is nested too deeply"
+  },
+  "wire.invalid_utf8": {
+    "zh-CN": "无效的 UTF-8 文本",
+    "en": "Invalid UTF-8 text"
+  },
+  "wire.array_length": {
+    "zh-CN": "数组长度越界",
+    "en": "The array length is out of range"
+  },
+  "wire.invalid_enum": {
+    "zh-CN": "%{owner} 枚举值 %{tag} 无效",
+    "en": "Invalid enum value %{tag} for %{owner}"
+  },
+  "wire.source_variant": {
+    "zh-CN": "源版本没有 %{owner}.%{name}",
+    "en": "The source version does not support %{owner}.%{name}"
+  },
+  "wire.target_variant": {
+    "zh-CN": "%{version} 无法表示 %{owner}.%{name}，请先在源版本结束相关操作再存档",
+    "en": "Version %{version} does not support %{owner}.%{name}. Finish the action in the source version and save again."
+  },
+  "wire.duplicate_entity": {
+    "zh-CN": "重复的单位编号 %{id}",
+    "en": "Duplicate entity ID %{id}"
+  },
+  "wire.wall_id_length": {
+    "zh-CN": "围墙编号长度越界",
+    "en": "The wall ID list is too long"
+  },
+  "wire.wall_id_unsupported": {
+    "zh-CN": "旧版不支持扩展围墙编号",
+    "en": "Older versions do not support extended wall IDs"
+  },
+  "wire.missing_resources": {
+    "zh-CN": "缺少玩家视角或场景资源",
+    "en": "The save is missing the player view or scenario resources"
+  },
+  "wire.tick_mismatch": {
+    "zh-CN": "游戏帧与存档头不符",
+    "en": "The game tick does not match the save header"
+  },
+  "wire.map_name_mismatch": {
+    "zh-CN": "地图名称与存档头不符",
+    "en": "The map name does not match the save header"
+  },
+  "wire.map_hash_mismatch": {
+    "zh-CN": "地图摘要与存档头不符",
+    "en": "The map hash does not match the save header"
+  },
+  "wire.invalid_state": {
+    "zh-CN": "存档状态值无效",
+    "en": "The save contains an invalid state value"
+  },
+  "wire.table_too_large": {
+    "zh-CN": "单位状态表过大",
+    "en": "The entity state table is too large"
+  },
+  "wire.unknown_entity": {
+    "zh-CN": "单位状态表中存在未知编号 %{id}",
+    "en": "Unknown entity ID %{id} in the state table"
+  },
+  "wire.duplicate_row": {
+    "zh-CN": "单位状态表中存在重复编号 %{id}",
+    "en": "Duplicate entity ID %{id} in the state table"
+  },
+  "wire.invalid_offset": {
+    "zh-CN": "单位状态插入偏移无效",
+    "en": "Invalid insertion offset for entity state data"
+  },
+  "wire.state_length": {
+    "zh-CN": "单位状态长度不符",
+    "en": "The entity state data length does not match the expected size"
+  },
+  "wire.overlay_low_byte": {
+    "zh-CN": "地图覆盖物编号缺少低字节",
+    "en": "The map overlay ID is missing its low byte"
+  },
+  "wire.overlay_reserved": {
+    "zh-CN": "地图覆盖物编号 65535 为保留值",
+    "en": "Map overlay ID 65535 is reserved"
+  },
+  "wire.overlay_unsupported": {
+    "zh-CN": "地图含扩展覆盖物编号 %{id}，旧版无法表示",
+    "en": "Older versions do not support the extended overlay ID %{id} used by this map"
+  },
+  "wire.output_too_large": {
+    "zh-CN": "迁移结果过大",
+    "en": "The migrated save is too large"
+  },
+  "wire.output_limit": {
+    "zh-CN": "迁移结果超过 512 MiB",
+    "en": "The migrated save exceeds 512 MiB"
+  },
+  "wire.expand_failed": {
+    "zh-CN": "内存不足，无法扩展存档",
+    "en": "Not enough memory to expand the save"
+  }
+}

@@ -1,0 +1,175 @@
+{
+  "_version": 2,
+  "save.unknown_layout": {
+    "zh-CN": "未知存档布局 %{layout}，请使用 %{first} 至 %{last} 的正式版存档",
+    "en": "Unknown save layout %{layout}. Choose a save from a release between %{first} and %{last}."
+  },
+  "save.metadata": {
+    "zh-CN": "无法获取存档文件信息",
+    "en": "Could not read the save file details."
+  },
+  "save.read": {
+    "zh-CN": "无法读取存档",
+    "en": "Could not read the save file."
+  },
+  "save.check_destination": {
+    "zh-CN": "无法检查目标文件是否存在",
+    "en": "Could not check whether the destination file exists."
+  },
+  "save.open": {
+    "zh-CN": "无法打开存档",
+    "en": "Could not open the save file."
+  },
+  "save.choose_file": {
+    "zh-CN": "请选择单个存档文件",
+    "en": "Choose a single save file."
+  },
+  "save.changed": {
+    "zh-CN": "存档已发生变化，请重新选择",
+    "en": "The save file has changed. Select it again."
+  },
+  "save.reference_version": {
+    "zh-CN": "请选择由 %{to} 生成的参考存档",
+    "en": "Choose a reference save created in version %{to}."
+  },
+  "save.reference_map": {
+    "zh-CN": "参考存档必须使用相同的地图",
+    "en": "The reference save must use the same map."
+  },
+  "save.reference_hash": {
+    "zh-CN": "参考存档没有有效的规则摘要，请使用原生存档",
+    "en": "The reference save has no valid rules hash. Choose a save created directly by the game."
+  },
+  "save.reference_required": {
+    "zh-CN": "目标版本需要同地图、同模组的原生存档作为规则参考",
+    "en": "Choose a reference save created in the target version with the same map and mods."
+  },
+  "save.reference_invalid": {
+    "zh-CN": "无法识别参考存档",
+    "en": "Could not identify the reference save."
+  },
+  "save.reference_validation": {
+    "zh-CN": "参考存档校验失败",
+    "en": "The reference save failed validation."
+  },
+  "save.output_version": {
+    "zh-CN": "输出版本检查失败",
+    "en": "The output version does not match the target."
+  },
+  "save.output_validation": {
+    "zh-CN": "输出存档校验失败",
+    "en": "The converted save failed validation."
+  },
+  "save.destination_exists": {
+    "zh-CN": "目标文件已存在，请选择新的文件名",
+    "en": "The destination file already exists. Choose a different name."
+  },
+  "save.create": {
+    "zh-CN": "无法在目标文件夹创建文件",
+    "en": "Could not create a file in the destination folder."
+  },
+  "save.write": {
+    "zh-CN": "写入存档失败",
+    "en": "Could not write the save file."
+  },
+  "save.sync": {
+    "zh-CN": "无法保存存档",
+    "en": "Could not save the file to disk."
+  },
+  "save.publish": {
+    "zh-CN": "未能保存，请检查文件名是否已被占用",
+    "en": "Could not save the file. Check whether the name is already in use."
+  },
+  "storage.too_large": {
+    "zh-CN": "存档超过 512 MiB",
+    "en": "The save exceeds 512 MiB."
+  },
+  "storage.incomplete": {
+    "zh-CN": "存档头或长度字段不完整",
+    "en": "The save header or a length field is incomplete."
+  },
+  "storage.text_length": {
+    "zh-CN": "文本长度过大",
+    "en": "The text length is too large."
+  },
+  "storage.utf8": {
+    "zh-CN": "存档文本不是有效的 UTF-8",
+    "en": "The save contains invalid UTF-8 text."
+  },
+  "storage.header_size": {
+    "zh-CN": "存档头超过 1 MiB",
+    "en": "The save header exceeds 1 MiB."
+  },
+  "storage.body_incomplete": {
+    "zh-CN": "存档正文为空或不完整",
+    "en": "The save data is missing or incomplete."
+  },
+  "storage.compressed_missing": {
+    "zh-CN": "压缩存档缺少正文",
+    "en": "The compressed save has no data."
+  },
+  "storage.invalid_magic": {
+    "zh-CN": "不是 VERA 20K 存档",
+    "en": "This file is not a VERA 20K save."
+  },
+  "storage.envelope": {
+    "zh-CN": "不支持存档封装版本 %{version}，仅支持版本 2",
+    "en": "Unsupported save envelope version %{version}. Only version 2 is supported."
+  },
+  "storage.capability": {
+    "zh-CN": "不支持自定义构建的存档（规则兼容标记 %{compatibility}）",
+    "en": "Saves from custom builds are unsupported (rules compatibility flag %{compatibility})."
+  },
+  "storage.marker": {
+    "zh-CN": "存档缺少压缩标记",
+    "en": "The save is missing its compression marker."
+  },
+  "storage.compressed_empty": {
+    "zh-CN": "压缩存档的正文为空",
+    "en": "The compressed save declares an empty body."
+  },
+  "storage.decoded_size": {
+    "zh-CN": "解压后的存档超过 512 MiB",
+    "en": "The decompressed save exceeds 512 MiB."
+  },
+  "storage.memory": {
+    "zh-CN": "内存不足，无法解压存档",
+    "en": "There is not enough memory to decompress the save."
+  },
+  "storage.corrupt": {
+    "zh-CN": "压缩存档已损坏",
+    "en": "The compressed save is damaged."
+  },
+  "storage.truncated": {
+    "zh-CN": "压缩流不完整或正文长度有误",
+    "en": "The compressed stream is incomplete or its declared size is incorrect."
+  },
+  "storage.trailing": {
+    "zh-CN": "压缩流后有多余数据",
+    "en": "The file contains extra data after the compressed stream."
+  },
+  "storage.length_mismatch": {
+    "zh-CN": "解压后的正文长度与声明不符",
+    "en": "The decompressed data length differs from the declared length."
+  },
+  "storage.already_compressed": {
+    "zh-CN": "无法对已压缩的存档再次编码",
+    "en": "The save is already compressed."
+  },
+  "storage.empty": {
+    "zh-CN": "存档正文为空",
+    "en": "The save contains no data."
+  },
+  "storage.compress": {
+    "zh-CN": "无法压缩存档",
+    "en": "Could not compress the save."
+  },
+  "storage.finish": {
+    "zh-CN": "无法完成存档压缩",
+    "en": "Could not finish compressing the save."
+  },
+  "storage.encoded_size": {
+    "zh-CN": "压缩后的存档超过 512 MiB",
+    "en": "The compressed save exceeds 512 MiB."
+  }
+}

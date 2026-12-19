@@ -1,0 +1,82 @@
+# 维护存档格式
+
+工具依据文件头中的布局编号识别桌面正式版，支持范围从 0.4.0 开始。编译时会嵌入 `schemas/` 下的三份文本，日常构建、迁移和测试都可以独立于游戏源码进行。只有更新布局和复核测试样本时才需要上游仓库。
+
+## 文件和职责
+
+| 文件 | 用途 |
+| --- | --- |
+| [src/releases.rs](../src/releases.rs) 和 [src/version.rs](../src/version.rs) | 按发布时间登记版本和布局编号，定义压缩、规则摘要、单位状态表等格式分界点。 |
+| [schemas/snapshot.txt](../schemas/snapshot.txt) | 上游 `GameSnapshot` 的完整类型描述。字段与枚举变体的顺序决定读写顺序。 |
+| [schemas/changes.txt](../schemas/changes.txt) | 从上游布局历史生成，记录各字段和枚举变体首次进入正式版的版本。 |
+| [schemas/supplement.txt](../schemas/supplement.txt) | 与历次发布源码逐项核对后，补充上游历史未登记的差异。 |
+| [src/schema.rs](../src/schema.rs) | 合并上述描述和版本信息，解析类型、字段及缺省字节。 |
+| [src/wire.rs](../src/wire.rs) | 遍历正文，处理增删字段、枚举转换、状态搬移和字段宽度变化。 |
+| [src/storage.rs](../src/storage.rs) 和 [src/lib.rs](../src/lib.rs) | 处理文件头、压缩、参考存档、输出复查和文件写入。 |
+
+两份变更表均以空格分隔。每行依次写首次出现的版本、类型名、字段名和可选的十六进制缺省字节。枚举变体在名称前加 `@`。下面三行分别展示普通字段、枚举变体和带缺省字节的字段。
+
+```text
+0.4.1 AlphaShape anim_listener
+0.4.5 WeaponSlot @BunkerAir
+0.4.8 Seldom auto_death_timer ffffffff00000000
+```
+
+省略缺省字节时，按照目标类型的结构写零值。计时器示例写入小端的 `-1i32` 和 `0i32`，表示尚未启动。未登记的成员按 0.4.0 已存在处理，但仍受外层字段的版本限制。两张表不能重复登记同一成员。
+
+## 复现 0.5.1 的布局
+
+本节命令从迁移工具仓库根目录运行。假设 `../vera20k` 是包含上游提交 `01edaf696b9cb8e3ddca1fe148cb686b176f6dcb` 的 Git 仓库。可用以下命令在独立目录检出该版本，保留原仓库的工作区。
+
+```sh
+git clone --local --no-checkout ../vera20k target/format-engine
+git -C target/format-engine checkout --detach 01edaf696b9cb8e3ddca1fe148cb686b176f6dcb
+```
+
+在仓库根目录用 Python 3 执行以下代码。使用字节流接收上游 `src/bin/snapshot-layout.rs` 的标准输出，避免终端改变编码和换行。上游 `src/sim/snapshot.rs` 中的 `layout_id` 对描述的原始字节计算 SHA-256，将前四个字节按小端整数读取并置最高位。0.5.1 的结果是 `0xE752322A`。
+
+```python
+from hashlib import sha256
+from pathlib import Path
+from subprocess import check_output
+
+def describe(*args):
+    return check_output(
+        ["cargo", "run", "--locked", "-p", "vera20k-core", "--no-default-features",
+         "--bin", "snapshot-layout", "--", *args],
+        cwd="target/format-engine",
+    )
+
+data = describe("--describe")
+layout = int.from_bytes(sha256(data).digest()[:4], "little") | 0x80000000
+assert layout == int(describe()) == 0xE752322A
+Path("schemas/snapshot.txt").write_bytes(data)
+```
+
+[tools/changes.py](../tools/changes.py) 通过 `git show` 读取指定提交的 `src/sim/snapshot/migration/history.rs`，提取上游的布局表和祖先遍历函数，和 [tools/changes.rs](../tools/changes.rs) 一起用 `rustc` 编译运行。它只统计各正式版继承的变化，排除尚未合并的分支。如果只想复核现有变更表，可直接运行第二条命令。
+
+```sh
+python tools/changes.py ../vera20k
+python tools/changes.py ../vera20k --check
+```
+
+## 接入下一版
+
+1. 核对正式版标签对应的提交，在独立检出中运行上面的布局导出代码，将断言中的编号换成该版本原生存档偏移 `12..16` 的小端 `u32`。检查文件魔数、封装版本和规则兼容标记是否仍匹配。如果两个版本共用编号，文件头只能确定布局，需检查两者的存档语义是否也相同。
+2. 更新 `tools/changes.py` 中的 `REVISION`，向 `src/releases.rs` 的 `RELEASES` 追加版本，再生成变更表。保留旧版条目。若生成器报告字段移除或默认值冲突，先查清历史分支和版本差异，再扩展转换逻辑。
+3. 比较新旧类型描述，并检查自定义序列化、枚举顺序和标志位的含义。对上游历史漏记的新增成员，核对实际发布版本和默认值后写入 `supplement.txt`。若上游已补录，移除对应补充项。字段重排、已有类型变宽、枚举中间插入变体等情况需要在 `wire.rs` 显式处理。
+4. 按[样本说明](../tests/fixtures/README.md)加入新版本的真实写入样本，更新 [tests/matrix.rs](../tests/matrix.rs) 中的 `SAMPLES`。为有变化的可选字段和集合分别准备空值、非空值，覆盖升级、降级和不兼容状态。运行 `cargo test --locked`。
+5. 用对应目标版本的 `GameSnapshot::load_with_resources` 验证解压后的迁移结果。对于依赖地图、模组或规则的场景，再用匹配的游戏资源实际读档并推进模拟。单靠结构解析无法验证这些资源。
+
+## 需要单独核对的兼容边界
+
+- 封装版本 2 的前 16 字节依次为 `VERA20K\0`、封装版本和布局编号。0.4.4 起可在明文头后写入 `VERAZL1\0`、正文原始长度（小端 `u64`）和 zlib 流。正文包含快照后的客户端附加数据。
+- 迁移到 0.4.0 或 0.4.1 时，目标游戏会严格核对规则摘要。工具需要同版本、同地图、同模组的原生参考存档。工具能核对布局、地图摘要、参考正文和非零规则摘要，无法从文件头判断模组资源是否完全一致。0.4.2 起识别转换标记 `rules_hash = 0`。可对照各版本的 `src/app/persistence/resource_load.rs`。
+- 0.4.6 将六种单位状态从 `GameEntity` 内的可选字段移至快照末尾的 `ManagerStores`，按稳定单位编号关联。同时建筑供电状态和工厂交付标志扩充了取值范围。上游历史将这些变化记为 `ManagerStores` 和 `Value`，生成器留给 `wire.rs` 处理。
+- 0.5.1 引入宽覆盖物编号。降级时需同时核对 `OverlayCell.overlay_id_high` 和 `GeneralBuildingTypes.overlay_walls`，避免高位丢失后指向其他对象。
+
+## 来源与许可
+
+布局描述、历史表及测试样本来自 [YuriPlanet/vera20k](https://github.com/YuriPlanet/vera20k/tree/01edaf696b9cb8e3ddca1fe148cb686b176f6dcb)。上游许可和附加条款见 [LICENSE-GPL](https://github.com/YuriPlanet/vera20k/blob/01edaf696b9cb8e3ddca1fe148cb686b176f6dcb/LICENSE-GPL) 和 [LEGAL.md](https://github.com/YuriPlanet/vera20k/blob/01edaf696b9cb8e3ddca1fe148cb686b176f6dcb/LEGAL.md)。
+
+本项目按正式版整理上游变更历史，补充版本差异并实现双向转换。项目许可见 [LICENSE](../LICENSE)。
