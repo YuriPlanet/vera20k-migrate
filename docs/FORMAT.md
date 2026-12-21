@@ -24,16 +24,16 @@
 
 省略缺省字节时，按照目标类型的结构写零值。计时器示例写入小端的 `-1i32` 和 `0i32`，表示尚未启动。未登记的成员按 0.4.0 已存在处理，但仍受外层字段的版本限制。两张表不能重复登记同一成员。
 
-## 复现 0.5.1 的布局
+## 复现 0.5.2 的布局
 
-本节命令从迁移工具仓库根目录运行。假设 `../vera20k` 是包含上游提交 `01edaf696b9cb8e3ddca1fe148cb686b176f6dcb` 的 Git 仓库。可用以下命令在独立目录检出该版本，保留原仓库的工作区。
+本节命令从迁移工具仓库根目录运行。假设 `../vera20k` 是包含上游提交 `360910bdcfbc5f98e77a186d6bcede44c7bf4cd8` 的 Git 仓库。可用以下命令在独立目录检出该版本，保留原仓库的工作区。
 
 ```sh
 git clone --local --no-checkout ../vera20k target/format-engine
-git -C target/format-engine checkout --detach 01edaf696b9cb8e3ddca1fe148cb686b176f6dcb
+git -C target/format-engine checkout --detach 360910bdcfbc5f98e77a186d6bcede44c7bf4cd8
 ```
 
-在仓库根目录用 Python 3 执行以下代码。使用字节流接收上游 `src/bin/snapshot-layout.rs` 的标准输出，避免终端改变编码和换行。上游 `src/sim/snapshot.rs` 中的 `layout_id` 对描述的原始字节计算 SHA-256，将前四个字节按小端整数读取并置最高位。0.5.1 的结果是 `0xE752322A`。
+在仓库根目录用 Python 3 执行以下代码。使用字节流接收上游 `src/bin/snapshot-layout.rs` 的标准输出，避免终端改变编码和换行。上游 `src/sim/snapshot.rs` 中的 `layout_id` 对描述的原始字节计算 SHA-256，将前四个字节按小端整数读取并置最高位。0.5.2 的结果是 `0xE6BC4DF9`。
 
 ```python
 from hashlib import sha256
@@ -49,7 +49,7 @@ def describe(*args):
 
 data = describe("--describe")
 layout = int.from_bytes(sha256(data).digest()[:4], "little") | 0x80000000
-assert layout == int(describe()) == 0xE752322A
+assert layout == int(describe()) == 0xE6BC4DF9
 Path("schemas/snapshot.txt").write_bytes(data)
 ```
 
@@ -74,9 +74,11 @@ python tools/changes.py ../vera20k --check
 - 迁移到 0.4.0 或 0.4.1 时，目标游戏会严格核对规则摘要。工具需要同版本、同地图、同模组的原生参考存档。工具能核对布局、地图摘要、参考正文和非零规则摘要，无法从文件头判断模组资源是否完全一致。0.4.2 起识别转换标记 `rules_hash = 0`。可对照各版本的 `src/app/persistence/resource_load.rs`。
 - 0.4.6 将六种单位状态从 `GameEntity` 内的可选字段移至快照末尾的 `ManagerStores`，按稳定单位编号关联。同时建筑供电状态和工厂交付标志扩充了取值范围。上游历史将这些变化记为 `ManagerStores` 和 `Value`，生成器留给 `wire.rs` 处理。
 - 0.5.1 引入宽覆盖物编号。降级时需同时核对 `OverlayCell.overlay_id_high` 和 `GeneralBuildingTypes.overlay_walls`，避免高位丢失后指向其他对象。
+- 0.5.2 的 `WeaponSlots.select_at_front` 在升级时填 `None`，沿用旧版选择顺序。`StoredPlanningState.extra_house_charges` 和 `Bomb.seen_by_extra` 初始为空，保留原有的 32 个阵营计数和 64 位可见性。额外计数必须非负，并去掉末尾的零。降级时丢弃扩展部分。跨越 0.4.6 时，炸弹行在单位字段和状态表之间搬移的同时也要转换字段。
+- 0.5.2 增加了 `Command.SelectGesture`。固定 111 字节的 `CommandRecord` 也增加了扩展地图坐标（目标类型 `0x8B`）和编队批次（`0x37` 中的 `0x84`）。旧版无法执行这些指令，工具会拒绝降级。可在源版本完成或取消相应操作后重新存档。核对时参见上游 `src/sim/command.rs`、`src/sim/world/planning.rs` 和 `src/sim/planning_batch.rs`。
 
 ## 来源与许可
 
-布局描述、历史表及测试样本来自 [YuriPlanet/vera20k](https://github.com/YuriPlanet/vera20k/tree/01edaf696b9cb8e3ddca1fe148cb686b176f6dcb)。上游许可和附加条款见 [LICENSE-GPL](https://github.com/YuriPlanet/vera20k/blob/01edaf696b9cb8e3ddca1fe148cb686b176f6dcb/LICENSE-GPL) 和 [LEGAL.md](https://github.com/YuriPlanet/vera20k/blob/01edaf696b9cb8e3ddca1fe148cb686b176f6dcb/LEGAL.md)。
+布局描述、历史表及测试样本来自 [YuriPlanet/vera20k](https://github.com/YuriPlanet/vera20k/tree/360910bdcfbc5f98e77a186d6bcede44c7bf4cd8)。上游许可和附加条款见 [LICENSE-GPL](https://github.com/YuriPlanet/vera20k/blob/360910bdcfbc5f98e77a186d6bcede44c7bf4cd8/LICENSE-GPL) 和 [LEGAL.md](https://github.com/YuriPlanet/vera20k/blob/360910bdcfbc5f98e77a186d6bcede44c7bf4cd8/LEGAL.md)。
 
 本项目按正式版整理上游变更历史，补充版本差异并实现双向转换。项目许可见 [LICENSE](../LICENSE)。

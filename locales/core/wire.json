@@ -56,6 +56,10 @@
     "zh-CN": "%{version} 无法表示 %{owner}.%{name}，请先在源版本结束相关操作再存档",
     "en": "Version %{version} does not support %{owner}.%{name}. Finish the action in the source version and save again."
   },
+  "wire.extended_order": {
+    "zh-CN": "%{version} 不支持存档中的扩展地图坐标或编队指令，请在源版本执行或取消相关指令后再存档",
+    "en": "Version %{version} does not support the extended map coordinates or formation orders in this save. Complete or cancel these orders in the source version and save again."
+  },
   "wire.duplicate_entity": {
     "zh-CN": "重复的单位编号 %{id}",
     "en": "Duplicate entity ID %{id}"

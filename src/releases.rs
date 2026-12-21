@@ -12,4 +12,5 @@ pub(crate) const RELEASES: &[(&str, u32)] = &[
     ("0.4.9", 0xC63F_75CC),
     ("0.5.0", 0xDAF7_AA05),
     ("0.5.1", 0xE752_322A),
+    ("0.5.2", 0xE6BC_4DF9),
 ];

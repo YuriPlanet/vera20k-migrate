@@ -193,3 +193,7 @@
 0.5.1 TerrainTypeReadState phobos_terrain_ext
 0.5.1 TrackingFacts exclude_from_multiple_factory_bonus
 0.5.1 TurretSelection charge_turret_timer ffffffff00000000
+0.5.2 Bomb seen_by_extra
+0.5.2 Command @SelectGesture
+0.5.2 StoredPlanningState extra_house_charges
+0.5.2 WeaponSlots select_at_front

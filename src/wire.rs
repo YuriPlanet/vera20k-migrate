@@ -1,5 +1,6 @@
 //! Walk both wire layouts in declaration order. Only insertions and
 //! replacements flush a run of unchanged input bytes into the output.
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::LazyLock;
 
@@ -7,7 +8,7 @@ use anyhow::{Context, Result, bail, ensure};
 use rust_i18n::t;
 
 use crate::Version;
-use crate::schema::{Field, Kind, SCHEMA};
+use crate::schema::{COMMAND_RECORD_LEN, Field, Kind, SCHEMA};
 use crate::storage::{Header, MAX_BYTES};
 
 // The table order is part of the format. Before 0.4.6 the same values
@@ -52,8 +53,7 @@ struct Walker<'a> {
     copied: usize,
     out: Vec<u8>,
     removed: BTreeSet<&'static str>,
-    // Manager values themselves have the same layout throughout this range.
-    rows: [BTreeMap<u64, &'a [u8]>; 6],
+    rows: [BTreeMap<u64, Cow<'a, [u8]>>; 6],
     slots: Vec<(usize, usize, u64)>,
     entities: BTreeSet<u64>,
 }
@@ -170,6 +170,18 @@ impl<'a> Walker<'a> {
                 for _ in 0..self.length()? {
                     self.visit(k, "", depth + 1, edit)?;
                     self.visit(v, "", depth + 1, edit)?;
+                }
+            }
+            Kind::CommandRecord => {
+                let record = self.take(COMMAND_RECORD_LEN)?;
+                if edit
+                    && self.from >= Version::EXTENDED_ORDERS
+                    && self.to < Version::EXTENDED_ORDERS
+                {
+                    ensure!(
+                        !extended_order(record),
+                        t!("wire.extended_order", version = self.to)
+                    );
                 }
             }
             Kind::Tuple(items) => {
@@ -300,6 +312,16 @@ impl<'a> Walker<'a> {
         }
         self.visit(&f.kind, "", depth + 1, edit && !drop_field)?;
         let data = &self.input[at..self.pos];
+        if owner == "StoredPlanningState" && f.name == "extra_house_charges" {
+            // PlanningState::restore_index requires nonnegative counters
+            // with trailing zeroes trimmed, even when downgrading drops them.
+            let (charges, _) = data[8..].as_chunks::<4>();
+            ensure!(
+                charges.last() != Some(&[0; 4])
+                    && charges.iter().all(|&n| i32::from_le_bytes(n) >= 0),
+                t!("wire.invalid_state")
+            );
+        }
         if drop_field {
             self.removed.insert(f.name);
             return self.replace(at, self.pos, &[]);
@@ -357,13 +379,36 @@ impl<'a> Walker<'a> {
         Ok(())
     }
 
+    fn manager_row(&mut self, kind: &Kind, depth: usize) -> Result<Cow<'a, [u8]>> {
+        let start = self.pos;
+        if (self.from < Version::STORES) == (self.to < Version::STORES) {
+            self.visit(kind, "", depth + 1, self.from != self.to)?;
+            return Ok(Cow::Borrowed(&self.input[start..self.pos]));
+        }
+
+        // Moving between an entity and a table can also change the row
+        // itself (e.g. Bomb.seen_by_extra). Isolate its edits from the
+        // enclosing removal, borrowing the source when nothing changed.
+        let copied = std::mem::replace(&mut self.copied, start);
+        let mark = self.out.len();
+        self.visit(kind, "", depth + 1, true)?;
+        let row = if self.copied == start && self.out.len() == mark {
+            Cow::Borrowed(&self.input[start..self.pos])
+        } else {
+            self.replace(self.pos, self.pos, &[])?;
+            Cow::Owned(self.out.split_off(mark))
+        };
+        self.copied = copied;
+        Ok(row)
+    }
+
     fn cache(&mut self, index: usize, id: u64, depth: usize) -> Result<()> {
         if self.from < Version::STORES {
             let start = self.pos;
             if self.tag()? {
-                self.visit(ROWS[index], "", depth + 1, false)?;
+                let row = self.manager_row(ROWS[index], depth)?;
                 if self.to >= Version::STORES {
-                    self.rows[index].insert(id, &self.input[start + 1..self.pos]);
+                    self.rows[index].insert(id, row);
                 }
             }
             if self.to >= Version::STORES {
@@ -390,12 +435,9 @@ impl<'a> Walker<'a> {
                         self.entities.contains(&id),
                         t!("wire.unknown_entity", id = id)
                     );
-                    let start = self.pos;
-                    self.visit(kind, "", depth + 1, false)?;
+                    let row = self.manager_row(kind, depth)?;
                     ensure!(
-                        self.rows[index]
-                            .insert(id, &self.input[start..self.pos])
-                            .is_none(),
+                        self.rows[index].insert(id, row).is_none(),
                         t!("wire.duplicate_row", id = id)
                     );
                 }
@@ -439,7 +481,7 @@ impl<'a> Walker<'a> {
         for &(pos, table, id) in self.slots.iter().rev() {
             ensure!(pos <= end, t!("wire.invalid_offset"));
             self.out.copy_within(pos..end, pos + shift);
-            let row = self.rows[table].get(&id).copied();
+            let row = self.rows[table].get(&id).map(AsRef::as_ref);
             let payload = row.unwrap_or_default();
             shift = shift
                 .checked_sub(1 + payload.len())
@@ -452,6 +494,27 @@ impl<'a> Walker<'a> {
         ensure!(shift == 0, t!("wire.state_length"));
         Ok(())
     }
+}
+
+// The fixed-size engine record has a seven-byte header. Only target
+// kinds can carry the extended cell marker, never IDs or unused bytes.
+fn extended_order(record: &[u8]) -> bool {
+    const WIDE_CELL: u8 = 0x8b;
+    let payload = &record[7..];
+    let kinds: &[usize] = match record[0] {
+        0x04 => &[11, 16, 21], // MegaMission
+        0x1e | 0x2a => &[9],   // Archive or connect
+        0x2c => &[4],          // Delete waypoint
+        // Planning batches store the shared order from byte 5 at byte 6.
+        0x37 => match payload[4] {
+            0x84 => return true, // Per-actor formation destinations
+            0x04 => &[12, 17, 22],
+            0x2a => &[10],
+            _ => return false,
+        },
+        _ => return false,
+    };
+    kinds.iter().any(|&i| payload[i] == WIDE_CELL)
 }
 
 // The first two fields of the 0.5.1 cell are Option<u8> for the low
@@ -509,6 +572,7 @@ fn reserve_output(out: &mut Vec<u8>, additional: usize) -> Result<()> {
 fn zero_width(kind: &Kind, target: Version) -> usize {
     match kind {
         Kind::Fixed(n) => *n,
+        Kind::CommandRecord => COMMAND_RECORD_LEN,
         Kind::Bool | Kind::Option(_) => 1,
         Kind::Text | Kind::Seq(_) | Kind::Map(..) => 8,
         Kind::Named(i) => zero_width(&SCHEMA.nodes[*i].1, target),

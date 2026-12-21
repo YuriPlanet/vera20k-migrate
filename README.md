@@ -2,7 +2,7 @@
 
 **English** · [简体中文](README.zh-CN.md)
 
-Migrate saves between any two VERA 20K desktop releases from **0.4.0 to 0.5.1**. The app works offline and saves the result as a new file.
+Migrate saves between any two VERA 20K desktop releases from **0.4.0 to 0.5.2**. The app works offline and saves the result as a new file.
 
 ![Save Migrator](docs/preview-en.png)
 

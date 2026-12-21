@@ -6,6 +6,7 @@ use std::sync::LazyLock;
 use crate::Version;
 
 pub(crate) static SCHEMA: LazyLock<Schema> = LazyLock::new(Schema::parse);
+pub(crate) const COMMAND_RECORD_LEN: usize = 111;
 
 pub(crate) struct Schema {
     pub root: Kind,
@@ -19,6 +20,7 @@ pub(crate) enum Kind {
     Option(Box<Kind>),
     Seq(Box<Kind>),
     Map(Box<Kind>, Box<Kind>),
+    CommandRecord,
     Tuple(Vec<Kind>),
     Struct(Vec<Field>),
     Enum(Vec<Field>),
@@ -153,6 +155,11 @@ impl Parser {
             "bool" => Kind::Bool,
             "str" => Kind::Text,
             "bytes" => Kind::Seq(Box::new(Kind::Fixed(1))),
+            // The engine serializes CommandRecord as a bare [u8; 111]
+            // in the command queues, planning paths and pending orders.
+            t if t.starts_with('(') && members(t).eq(["u8"; COMMAND_RECORD_LEN]) => {
+                Kind::CommandRecord
+            }
             t if t.starts_with('(') => Kind::Tuple(members(t).map(|x| self.kind(x)).collect()),
             t if t.starts_with("option<") => Kind::Option(Box::new(self.kind(&t[7..t.len() - 1]))),
             t if t.starts_with("seq<") => Kind::Seq(Box::new(self.kind(&t[4..t.len() - 1]))),

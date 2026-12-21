@@ -4,8 +4,8 @@ use std::io::{Read, Write};
 use std::path::Path;
 use vera20k_migrate::{Save, Version, header, migrate, migrate_file};
 
-// One real engine save per released layout. All twelve share compat.map.
-const SAMPLES: [&str; 12] = [
+// One real engine save per released layout, all on compat.map.
+const SAMPLES: [&str; 13] = [
     "v0.4.0",
     "main-6d6caa108",
     "main-0b918d053",
@@ -18,6 +18,7 @@ const SAMPLES: [&str; 12] = [
     "phobos-timer-blink-color",
     "classified-cameos",
     "kratos-aircraft-pitch",
+    "E6BC4DF9",
 ];
 
 fn fixture(name: &str, kind: &str) -> Vec<u8> {
@@ -85,7 +86,7 @@ fn upgrades_match_engine_and_preserve_nonempty_fields_on_return() {
         let original = fixture(name, "sav");
         let h = header(&original).unwrap();
         let source = Version::from_layout(h.layout).unwrap();
-        let upgraded = migrate(&original, version("0.5.1"), None).unwrap();
+        let upgraded = migrate(&original, version("0.5.2"), None).unwrap();
         same_bytes(&upgraded.bytes, &fixture(name, "golden"));
         let back = migrate(&upgraded.bytes, source, Some(&original)).unwrap();
         let mut expected = original;
@@ -101,7 +102,7 @@ fn appended_presentation_bytes_stay_after_the_manager_tables() {
     let mut original = fixture("v0.4.0-alpha", "sav");
     let tail = b"\x00\x01\xfe\xffpresentation";
     original.extend_from_slice(tail);
-    let upgraded = migrate(&original, version("0.5.1"), None).unwrap();
+    let upgraded = migrate(&original, version("0.5.2"), None).unwrap();
     let mut expected = fixture("v0.4.0-alpha", "golden");
     expected.extend_from_slice(tail);
     same_bytes(&upgraded.bytes, &expected);
@@ -125,6 +126,122 @@ fn moving_unit_state_to_entity_slots_and_back_preserves_capture_and_cloak() {
     let start = unknown_entity.len() - 139 + 24;
     unknown_entity[start..start + 8].copy_from_slice(&999u64.to_le_bytes());
     assert!(migrate(&unknown_entity, version("0.4.5"), None).is_err());
+}
+
+#[test]
+fn bomb_visibility_changes_both_in_tables_and_when_moving_to_entity_slots() {
+    let mut old = fixture("v0.4.9-units", "sav");
+    // Replace the empty bomb table with one bomb on entity 2. Keep the
+    // high visibility bit and a nonempty weapon after the new field.
+    let count = old.len() - 139 + 8;
+    assert_eq!(&old[count..count + 8], &[0; 8]);
+    old[count] = 1;
+    let mut bomb = 2u64.to_le_bytes().to_vec();
+    bomb.extend([0; 14]); // no planter, house 0, two frame numbers, no sound
+    bomb.extend(0x8000_0000_0000_0001u64.to_le_bytes());
+    let extra = 8 + bomb.len(); // offset within the table, after seen_by
+    bomb.extend([1, 1, 0, 0, 0, 1]); // Some(weapon 1), death bomb
+    old.splice(count + 8..count + 8, bomb);
+    let mut expected = old[count..].to_vec();
+    expected.splice(extra..extra, [0; 8]);
+
+    let latest = version("0.5.2");
+    let inline = migrate(&old, version("0.4.5"), None).unwrap().bytes;
+    for (source, target) in [(&old, version("0.4.9")), (&inline, version("0.4.5"))] {
+        let mut upgraded = migrate(source, latest, None).unwrap().bytes;
+        assert!(upgraded.ends_with(&expected));
+        let at = upgraded.len() - expected.len() + extra;
+        upgraded[at] = 2;
+        upgraded.splice(at + 8..at + 8, [2u64, 4].map(u64::to_le_bytes).concat());
+        same_bytes(&migrate(&upgraded, latest, None).unwrap().bytes, &upgraded);
+        let restored = migrate(&upgraded, target, None).unwrap();
+        assert!(restored.omitted.contains("seen_by_extra"));
+        let mut original = source.clone();
+        let rules = header(source).unwrap().rules_offset;
+        original[rules..rules + 8].fill(0);
+        same_bytes(&restored.bytes, &original);
+    }
+}
+
+#[test]
+fn selection_priority_and_planning_charges_match_native_save_defaults() {
+    let native = fixture("E6BC4DF9", "sav");
+    let previous = fixture("kratos-aircraft-pitch", "sav");
+    let latest = version("0.5.2");
+    let older = version("0.5.1");
+    // The two native worlds have the same state but different descriptions.
+    let mut expected = native[..header(&native).unwrap().len].to_vec();
+    expected[12..16].copy_from_slice(&older.layout().to_le_bytes());
+    expected.extend_from_slice(&previous[header(&previous).unwrap().len..]);
+    same_bytes(&migrate(&expected, latest, None).unwrap().bytes, &native);
+    for (priority, charges) in [(0, [0i32, 13]), (1, [7, 13])] {
+        let mut save = native.clone();
+        save.splice(84368..84369, [1, priority]); // WeaponSlots.select_at_front
+        save[76755] = 2; // StoredPlanningState.extra_house_charges
+        save.splice(76763..76763, charges.map(i32::to_le_bytes).concat());
+        same_bytes(&migrate(&save, latest, None).unwrap().bytes, &save);
+        let downgraded = migrate(&save, older, None).unwrap();
+        assert!(downgraded.omitted.contains("select_at_front"));
+        assert!(downgraded.omitted.contains("extra_house_charges"));
+        same_bytes(&downgraded.bytes, &expected);
+    }
+}
+
+#[test]
+fn invalid_planning_charges_fail_before_copy_or_downgrade() {
+    for charges in [[-1i32, 1], [1, 0]] {
+        let mut save = fixture("E6BC4DF9", "sav");
+        save[76755] = 2;
+        save.splice(76763..76763, charges.map(i32::to_le_bytes).concat());
+        for to in [version("0.5.2"), version("0.5.1")] {
+            let err = migrate(&save, to, None).err().unwrap();
+            assert!(format!("{err:#}").contains("StoredPlanningState.extra_house_charges"));
+        }
+    }
+}
+
+#[test]
+fn pending_gestures_and_extended_orders_cannot_be_silently_downgraded() {
+    let latest = version("0.5.2");
+    let older = version("0.5.1");
+    let queued = |tag: u32, payload: &[u8]| {
+        let mut save = fixture("E6BC4DF9", "sav");
+        // Replace the fixture's queued SetGameSpeed command.
+        assert_eq!(&save[76564..76569], &[27, 0, 0, 0, 4]);
+        save.splice(
+            76564..76569,
+            tag.to_le_bytes().into_iter().chain(payload.iter().copied()),
+        );
+        same_bytes(&migrate(&save, latest, None).unwrap().bytes, &save);
+        save
+    };
+    // SelectGesture with a direct selection and two empty ID lists.
+    let gesture = queued(52, &[0; 22]);
+    let err = migrate(&gesture, older, None).err().unwrap();
+    assert!(format!("{err:#}").contains("Command.SelectGesture"));
+
+    let mut record = [0; 111];
+    record[0] = 0x04; // SynchronizedRecord with a MegaMission
+    record[7] = 0x8b; // part of the source ID, not a target kind
+    assert!(migrate(&queued(45, &record), older, None).is_ok());
+    // Both individual orders and shared batch templates can target a wide cell.
+    for (opcode, batch, at) in [
+        (0x04, 0, 23),
+        (0x1e, 0, 16),
+        (0x2a, 0, 16),
+        (0x2c, 0, 11),
+        (0x37, 0x04, 24),
+        (0x37, 0x2a, 17),
+    ] {
+        let mut order = [0; 111];
+        order[0] = opcode;
+        order[11] = batch;
+        order[at] = 0x8b;
+        assert!(migrate(&queued(45, &order), older, None).is_err());
+    }
+    record[0] = 0x37; // planning batch
+    record[11] = 0x84; // formation
+    assert!(migrate(&queued(45, &record), older, None).is_err());
 }
 
 #[test]
@@ -195,7 +312,8 @@ fn corrupt_body_or_disagreeing_metadata_cannot_pass_even_same_version() {
 #[test]
 fn zlib_storage_follows_target_support_and_rejects_missing_trailer() {
     let plain = fixture("classified-cameos", "sav");
-    let len = header(&plain).unwrap().len;
+    let h = header(&plain).unwrap();
+    let len = h.len;
     let mut stored = plain[..len].to_vec();
     stored.extend_from_slice(b"VERAZL1\0");
     stored.extend_from_slice(&((plain.len() - len) as u64).to_le_bytes());
@@ -207,12 +325,19 @@ fn zlib_storage_follows_target_support_and_rejects_missing_trailer() {
         ("0.4.4", true),
         ("0.5.0", true),
         ("0.5.1", true),
+        ("0.5.2", true),
     ] {
         let to = version(name);
         let converted = migrate(&stored, to, None).unwrap();
         assert_eq!(header(&converted.bytes).unwrap().compressed, compressed);
         if name == "0.5.0" {
             same_bytes(&stored, &converted.bytes);
+        }
+        if name == "0.5.2" {
+            let back = migrate(&converted.bytes, version("0.5.0"), None).unwrap();
+            let mut expected = stored.clone();
+            expected[h.rules_offset..h.rules_offset + 8].fill(0);
+            same_bytes(&back.bytes, &expected);
         }
         let mut decoded = converted.bytes[..len].to_vec();
         if compressed {
