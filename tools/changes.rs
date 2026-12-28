@@ -27,7 +27,11 @@ fn main() {
                     Filled(owner, name, bytes) => add(owner, name, bytes),
                     Variant(owner, name) => add(owner, &format!("@{name}"), &[]),
                     LeavesOut(owner, names) => panic!("{version} drops {owner}.{names:?}"),
-                    Change::ManagerStores | Value(_) => {} // Handled by the wire converter.
+                    // Handled by the wire converter.
+                    Change::ManagerStores
+                    | Value(_)
+                    | Widened("GeneralBuildingTypes", "overlay_walls") => {}
+                    Widened(owner, name) => panic!("{version} widens {owner}.{name}"),
                 }
             }
         }

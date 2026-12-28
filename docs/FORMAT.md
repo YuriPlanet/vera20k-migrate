@@ -9,7 +9,7 @@
 | [src/releases.rs](../src/releases.rs) 和 [src/version.rs](../src/version.rs) | 按发布时间登记版本和布局编号，定义压缩、规则摘要、单位状态表等格式分界点。 |
 | [schemas/snapshot.txt](../schemas/snapshot.txt) | 上游 `GameSnapshot` 的完整类型描述。字段与枚举变体的顺序决定读写顺序。 |
 | [schemas/changes.txt](../schemas/changes.txt) | 从上游布局历史生成，记录各字段和枚举变体首次进入正式版的版本。 |
-| [schemas/supplement.txt](../schemas/supplement.txt) | 与历次发布源码逐项核对后，补充上游历史未登记的差异。 |
+| [schemas/supplement.txt](../schemas/supplement.txt) | 与历次发布源码逐项核对后，补充上游历史未登记的差异。0.5.3 已补录此前的全部条目，此表暂为空。 |
 | [src/schema.rs](../src/schema.rs) | 合并上述描述和版本信息，解析类型、字段及缺省字节。 |
 | [src/wire.rs](../src/wire.rs) | 遍历正文，处理增删字段、枚举转换、状态搬移和字段宽度变化。 |
 | [src/storage.rs](../src/storage.rs) 和 [src/lib.rs](../src/lib.rs) | 处理文件头、压缩、参考存档、输出复查和文件写入。 |
@@ -24,16 +24,16 @@
 
 省略缺省字节时，按照目标类型的结构写零值。计时器示例写入小端的 `-1i32` 和 `0i32`，表示尚未启动。未登记的成员按 0.4.0 已存在处理，但仍受外层字段的版本限制。两张表不能重复登记同一成员。
 
-## 复现 0.5.2 的布局
+## 复现 0.5.3 的布局
 
-本节命令从迁移工具仓库根目录运行。假设 `../vera20k` 是包含上游提交 `360910bdcfbc5f98e77a186d6bcede44c7bf4cd8` 的 Git 仓库。可用以下命令在独立目录检出该版本，保留原仓库的工作区。
+本节命令从迁移工具仓库根目录运行。假设 `../vera20k` 是包含上游提交 `04f30c28c86bef51bdf9c3a45feac201f348f99b` 的 Git 仓库。可用以下命令在独立目录检出该版本，保留原仓库的工作区。
 
 ```sh
 git clone --local --no-checkout ../vera20k target/format-engine
-git -C target/format-engine checkout --detach 360910bdcfbc5f98e77a186d6bcede44c7bf4cd8
+git -C target/format-engine checkout --detach 04f30c28c86bef51bdf9c3a45feac201f348f99b
 ```
 
-在仓库根目录用 Python 3 执行以下代码。使用字节流接收上游 `src/bin/snapshot-layout.rs` 的标准输出，避免终端改变编码和换行。上游 `src/sim/snapshot.rs` 中的 `layout_id` 对描述的原始字节计算 SHA-256，将前四个字节按小端整数读取并置最高位。0.5.2 的结果是 `0xE6BC4DF9`。
+在仓库根目录用 Python 3 执行以下代码。使用字节流接收上游 `src/bin/snapshot-layout.rs` 的标准输出，避免终端改变编码和换行。上游 `src/sim/snapshot.rs` 中的 `layout_id` 对描述的原始字节计算 SHA-256，将前四个字节按小端整数读取并置最高位。0.5.3 的结果是 `0x8FD1415D`。
 
 ```python
 from hashlib import sha256
@@ -49,7 +49,7 @@ def describe(*args):
 
 data = describe("--describe")
 layout = int.from_bytes(sha256(data).digest()[:4], "little") | 0x80000000
-assert layout == int(describe()) == 0xE6BC4DF9
+assert layout == int(describe()) == 0x8FD1415D
 Path("schemas/snapshot.txt").write_bytes(data)
 ```
 
@@ -73,12 +73,14 @@ python tools/changes.py ../vera20k --check
 - 封装版本 2 的前 16 字节依次为 `VERA20K\0`、封装版本和布局编号。0.4.4 起可在明文头后写入 `VERAZL1\0`、正文原始长度（小端 `u64`）和 zlib 流。正文包含快照后的客户端附加数据。
 - 迁移到 0.4.0 或 0.4.1 时，目标游戏会严格核对规则摘要。工具需要同版本、同地图、同模组的原生参考存档。工具能核对布局、地图摘要、参考正文和非零规则摘要，无法从文件头判断模组资源是否完全一致。0.4.2 起识别转换标记 `rules_hash = 0`。可对照各版本的 `src/app/persistence/resource_load.rs`。
 - 0.4.6 将六种单位状态从 `GameEntity` 内的可选字段移至快照末尾的 `ManagerStores`，按稳定单位编号关联。同时建筑供电状态和工厂交付标志扩充了取值范围。上游历史将这些变化记为 `ManagerStores` 和 `Value`，生成器留给 `wire.rs` 处理。
-- 0.5.1 引入宽覆盖物编号。降级时需同时核对 `OverlayCell.overlay_id_high` 和 `GeneralBuildingTypes.overlay_walls`，避免高位丢失后指向其他对象。
+- 0.5.1 引入宽覆盖物编号。降级时需同时核对 `OverlayCell.overlay_id_high` 和 `GeneralBuildingTypes.overlay_walls`，避免高位丢失后指向其他对象。上游以 `Widened` 标记墙体编号的宽度变化，由 `wire.rs` 处理。
 - 0.5.2 的 `WeaponSlots.select_at_front` 在升级时填 `None`，沿用旧版选择顺序。`StoredPlanningState.extra_house_charges` 和 `Bomb.seen_by_extra` 初始为空，保留原有的 32 个阵营计数和 64 位可见性。额外计数必须非负，并去掉末尾的零。降级时丢弃扩展部分。跨越 0.4.6 时，炸弹行在单位字段和状态表之间搬移的同时也要转换字段。
 - 0.5.2 增加了 `Command.SelectGesture`。固定 111 字节的 `CommandRecord` 也增加了扩展地图坐标（目标类型 `0x8B`）和编队批次（`0x37` 中的 `0x84`）。旧版无法执行这些指令，工具会拒绝降级。可在源版本完成或取消相应操作后重新存档。核对时参见上游 `src/sim/command.rs`、`src/sim/world/planning.rs` 和 `src/sim/planning_batch.rs`。
+- 0.5.3 引入运输机配载、回放起点和多武器设置。升级时按引擎默认值写入空配载、空回放数据和未启用的多武器设置。降级时移除这些字段。若仍有运输机指令排队，工具会拒绝降级。指令可以是 `Command.DropshipLoadout` 或 `Command.DropshipDraft`，也可以是 `CommandRecord` 的操作码 `0x38` 或 `0x39`。
+- 0.5.3 新增八种 `Stat` 修饰符。降级到 0.4.2 至 0.5.2 时，目标版本保留扩展模块但无法识别这些修饰符，工具遇到它们会拒绝降级。0.4.0 和 0.4.1 没有 `Simulation.ext_modules` 字段，降级时会连同修饰符一起移除整个字段。
 
 ## 来源与许可
 
-布局描述、历史表及测试样本来自 [YuriPlanet/vera20k](https://github.com/YuriPlanet/vera20k/tree/360910bdcfbc5f98e77a186d6bcede44c7bf4cd8)。上游许可和附加条款见 [LICENSE-GPL](https://github.com/YuriPlanet/vera20k/blob/360910bdcfbc5f98e77a186d6bcede44c7bf4cd8/LICENSE-GPL) 和 [LEGAL.md](https://github.com/YuriPlanet/vera20k/blob/360910bdcfbc5f98e77a186d6bcede44c7bf4cd8/LEGAL.md)。
+布局描述、历史表及测试样本来自 [YuriPlanet/vera20k](https://github.com/YuriPlanet/vera20k/tree/04f30c28c86bef51bdf9c3a45feac201f348f99b)。上游许可和附加条款见 [LICENSE-GPL](https://github.com/YuriPlanet/vera20k/blob/04f30c28c86bef51bdf9c3a45feac201f348f99b/LICENSE-GPL) 和 [LEGAL.md](https://github.com/YuriPlanet/vera20k/blob/04f30c28c86bef51bdf9c3a45feac201f348f99b/LEGAL.md)。
 
 本项目按正式版整理上游变更历史，补充版本差异并实现双向转换。项目许可见 [LICENSE](../LICENSE)。

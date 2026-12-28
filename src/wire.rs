@@ -174,6 +174,22 @@ impl<'a> Walker<'a> {
             }
             Kind::CommandRecord => {
                 let record = self.take(COMMAND_RECORD_LEN)?;
+                // Synchronized records carry an opcode instead of a Command enum tag.
+                if edit && self.from >= Version::DROPSHIPS && self.to < Version::DROPSHIPS {
+                    let name = match record[0] {
+                        0x38 => Some("DropshipLoadout"),
+                        0x39 => Some("DropshipDraft"),
+                        _ => None,
+                    };
+                    if let Some(name) = name {
+                        bail!(t!(
+                            "wire.target_variant",
+                            version = self.to,
+                            owner = "CommandRecord",
+                            name = name
+                        ));
+                    }
+                }
                 if edit
                     && self.from >= Version::EXTENDED_ORDERS
                     && self.to < Version::EXTENDED_ORDERS

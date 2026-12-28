@@ -13,6 +13,7 @@ impl Version {
     pub(crate) const STORES: Self = Self(6);
     pub(crate) const WIDE_OVERLAYS: Self = Self(11);
     pub(crate) const EXTENDED_ORDERS: Self = Self(12);
+    pub(crate) const DROPSHIPS: Self = Self(13);
 
     pub fn all() -> impl DoubleEndedIterator<Item = Self> + ExactSizeIterator {
         (0..RELEASES.len()).map(Self)

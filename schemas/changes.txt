@@ -6,12 +6,15 @@
 0.4.1 PendingBridgeCell corrected_deck_level
 0.4.2 AnimTypeReferences bounce_sound
 0.4.2 AnimTypeReferences expire_sound
+0.4.2 Command @ModuleMessage
 0.4.2 FootSpeedState limpeted
 0.4.2 HouseState ares_degrades
 0.4.2 InfantryRuntime webbed
 0.4.2 InfantrySequenceBank struggle
 0.4.2 ModifierStore native_rots
 0.4.2 ObjectImageState image_swap
+0.4.2 ParticleBehavesLike @Web
+0.4.2 ParticleSystemBehavesLike @Web
 0.4.2 ProcessedRulesLayers kratos_inputs
 0.4.2 ProcessedRulesLayers npatch_inputs
 0.4.2 SavedExtModules automation_allowed
@@ -23,6 +26,8 @@
 0.4.2 Seldom web
 0.4.2 Simulation ext_modules
 0.4.2 SinkingState ice
+0.4.2 Stat @Immunity
+0.4.2 Stat @Rot
 0.4.2 TriggerRuntime module
 0.4.2 WarheadAnimReadState web
 0.4.2 WeaponOffsets crawling
@@ -36,16 +41,20 @@
 0.4.3 HouseState driver_policy
 0.4.3 NPatchInputs setting
 0.4.3 PrismSupportRules npatch_modifier
+0.4.3 Stat @TintColor
+0.4.3 Stat @TintIntensity
 0.4.4 ActionHeld houses
 0.4.4 FogState unit_sensor_centers
 0.4.4 GameOptions no_harvester_auto_attack
 0.4.4 LightningStorm more
 0.4.4 ModuleTriggers production_grants
 0.4.4 ProductionState live_rules
+0.4.4 Stat @BuildTime
 0.4.5 FogState npatch_sensor_deposits
 0.4.5 HouseState ai_profile
 0.4.5 HouseState bench_handicap
 0.4.5 HouseState vera_commander
+0.4.5 Wave emitting_weapon_index
 0.4.5 WeaponSlot @BunkerAir
 0.4.6 GeneralBuildingTypes overlay_walls
 0.4.6 GeneralBuildingTypes playable_countries
@@ -74,6 +83,7 @@
 0.4.8 HouseState force_only_target_house_enemy
 0.4.8 HouseState force_only_target_house_enemy_mode
 0.4.8 HouseTracking phobos_limbo_counts
+0.4.8 ModuleSource @Bot
 0.4.8 Projectile phobos_firer_house
 0.4.8 ProjectilePayload source_house
 0.4.8 RadSite id
@@ -96,18 +106,40 @@
 0.4.8 ShieldState self_healing_modifier
 0.4.8 ShieldTimers respawn_wh_modifier
 0.4.8 ShieldTimers self_healing_wh_modifier
+0.4.8 ShieldType allow_transfer
+0.4.8 ShieldType allow_transfer_convert
+0.4.8 ShieldType idle_anim
+0.4.8 ShieldType idle_anim_damaged
+0.4.8 ShieldType idle_anim_damaged_red
+0.4.8 ShieldType idle_anim_damaged_yellow
+0.4.8 ShieldType idle_anim_offline_action 01
+0.4.8 ShieldType idle_anim_red
+0.4.8 ShieldType idle_anim_temporal_action 01
+0.4.8 ShieldType idle_anim_yellow
 0.4.8 Simulation auto_death_objects
+0.4.8 TeamScriptState phobos_attack_item
+0.4.8 TeamScriptState phobos_last_kill_was_team_target
 0.4.8 TeamScriptState phobos_move_close_enough
 0.4.8 TeamScriptState phobos_move_mission_end_mode
+0.4.8 TeamScriptState phobos_wait_no_target_attempts
+0.4.8 TeamScriptState phobos_wait_no_target_counter
+0.4.8 TeamScriptState phobos_wait_no_target_timer ffffffff00000000
 0.4.8 TerrainTypeReadState spawns_tiberium_ext 000000000100000003000000000000000101000000000000000100
 0.4.9 AnimRuntime is_veins
+0.4.9 Command @CancelProductionAtFactory
+0.4.9 Command @QueueProductionAtFactory
+0.4.9 Command @SuspendProductionAtFactory
 0.4.9 CrateRules crate_only_on_land
 0.4.9 CrateRules free_mcv_credits_threshold dc050000
 0.4.9 CrateRules free_mcv_present
 0.4.9 CrateRules heal_base_no_scatter
 0.4.9 CrateRules unit_crate_vehicle_cap 32000000
 0.4.9 Economy weed_storage
+0.4.9 FactoryHolder @PlayerBuilding
+0.4.9 JumpjetFlightParams allow_layer_deviation 01
+0.4.9 JumpjetFlightParams climb_ignore_building
 0.4.9 JumpjetFlightParams crash_rot ffffffff
+0.4.9 JumpjetFlightParams rotate_on_crash 01
 0.4.9 NativeRulesRegistryState rules_missing_cameo 0a00000000000000585849434f4e2e534850
 0.4.9 NativeRulesRegistryState rules_timer_blink_color_scheme 05000000
 0.4.9 ObjectFallState on_parachuted
@@ -123,6 +155,10 @@
 0.4.9 TerrainObjectStore veinhole_centers
 0.4.9 WeaponOffsets phobos_alternate_flhs
 0.5.0 AiProfile @Adaptive
+0.5.0 AnimObject death_unit_facing
+0.5.0 AnimObject death_unit_has_turret
+0.5.0 AnimObject death_unit_turret_facing
+0.5.0 AnimObject from_death_unit
 0.5.0 ArmyState strategy
 0.5.0 Command @CameoAtFactory
 0.5.0 GameEntity keep_target_on_move
@@ -197,3 +233,23 @@
 0.5.2 Command @SelectGesture
 0.5.2 StoredPlanningState extra_house_charges
 0.5.2 WeaponSlots select_at_front
+0.5.3 BasicSection allowable_unit_maximums
+0.5.3 BasicSection allowable_units
+0.5.3 BasicSection starting_dropships
+0.5.3 Command @DropshipDraft
+0.5.3 Command @DropshipLoadout
+0.5.3 SavedMapMetadata replay_start
+0.5.3 ScenarioSession dropship_loadouts
+0.5.3 Stat @DisableTargeting
+0.5.3 Stat @IgnoreOrders
+0.5.3 Stat @PrimaryWeapon
+0.5.3 Stat @SecondaryWeapon
+0.5.3 Stat @Selectable
+0.5.3 Stat @Targetable
+0.5.3 Stat @TurretIdleFacing
+0.5.3 Stat @TurretTurnLimit
+0.5.3 WeaponOffsets burst_flhs
+0.5.3 WeaponOffsets elite_burst_flhs
+0.5.3 WeaponSlots multi_weapon
+0.5.3 WeaponSlots multi_weapon_is_secondary
+0.5.3 WeaponSlots multi_weapon_select_count

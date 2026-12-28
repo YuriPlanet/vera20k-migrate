@@ -5,7 +5,7 @@ use std::path::Path;
 use vera20k_migrate::{Save, Version, header, migrate, migrate_file};
 
 // One real engine save per released layout, all on compat.map.
-const SAMPLES: [&str; 13] = [
+const SAMPLES: [&str; 14] = [
     "v0.4.0",
     "main-6d6caa108",
     "main-0b918d053",
@@ -19,6 +19,7 @@ const SAMPLES: [&str; 13] = [
     "classified-cameos",
     "kratos-aircraft-pitch",
     "E6BC4DF9",
+    "8FD1415D",
 ];
 
 fn fixture(name: &str, kind: &str) -> Vec<u8> {
@@ -86,7 +87,7 @@ fn upgrades_match_engine_and_preserve_nonempty_fields_on_return() {
         let original = fixture(name, "sav");
         let h = header(&original).unwrap();
         let source = Version::from_layout(h.layout).unwrap();
-        let upgraded = migrate(&original, version("0.5.2"), None).unwrap();
+        let upgraded = migrate(&original, Version::LAST, None).unwrap();
         same_bytes(&upgraded.bytes, &fixture(name, "golden"));
         let back = migrate(&upgraded.bytes, source, Some(&original)).unwrap();
         let mut expected = original;
@@ -102,7 +103,7 @@ fn appended_presentation_bytes_stay_after_the_manager_tables() {
     let mut original = fixture("v0.4.0-alpha", "sav");
     let tail = b"\x00\x01\xfe\xffpresentation";
     original.extend_from_slice(tail);
-    let upgraded = migrate(&original, version("0.5.2"), None).unwrap();
+    let upgraded = migrate(&original, Version::LAST, None).unwrap();
     let mut expected = fixture("v0.4.0-alpha", "golden");
     expected.extend_from_slice(tail);
     same_bytes(&upgraded.bytes, &expected);
@@ -200,21 +201,23 @@ fn invalid_planning_charges_fail_before_copy_or_downgrade() {
     }
 }
 
+fn with_command(name: &str, at: usize, tag: u32, payload: &[u8]) -> Vec<u8> {
+    let mut save = fixture(name, "sav");
+    let source = Version::from_layout(header(&save).unwrap().layout).unwrap();
+    // Replace the fixture's queued SetGameSpeed command.
+    assert_eq!(&save[at..at + 5], &[27, 0, 0, 0, 4]);
+    save.splice(
+        at..at + 5,
+        tag.to_le_bytes().into_iter().chain(payload.iter().copied()),
+    );
+    same_bytes(&migrate(&save, source, None).unwrap().bytes, &save);
+    save
+}
+
 #[test]
 fn pending_gestures_and_extended_orders_cannot_be_silently_downgraded() {
-    let latest = version("0.5.2");
     let older = version("0.5.1");
-    let queued = |tag: u32, payload: &[u8]| {
-        let mut save = fixture("E6BC4DF9", "sav");
-        // Replace the fixture's queued SetGameSpeed command.
-        assert_eq!(&save[76564..76569], &[27, 0, 0, 0, 4]);
-        save.splice(
-            76564..76569,
-            tag.to_le_bytes().into_iter().chain(payload.iter().copied()),
-        );
-        same_bytes(&migrate(&save, latest, None).unwrap().bytes, &save);
-        save
-    };
+    let queued = |tag, payload: &[u8]| with_command("E6BC4DF9", 76564, tag, payload);
     // SelectGesture with a direct selection and two empty ID lists.
     let gesture = queued(52, &[0; 22]);
     let err = migrate(&gesture, older, None).err().unwrap();
@@ -242,6 +245,108 @@ fn pending_gestures_and_extended_orders_cannot_be_silently_downgraded() {
     record[0] = 0x37; // planning batch
     record[11] = 0x84; // formation
     assert!(migrate(&queued(45, &record), older, None).is_err());
+}
+
+#[test]
+fn dropships_weapons_and_replay_start_match_native_defaults_and_downgrade_cleanly() {
+    let latest = version("0.5.3");
+    let older = version("0.5.2");
+    let mut native = fixture("8FD1415D", "sav");
+    let mut previous = fixture("E6BC4DF9", "sav");
+    // The same world with the new fixture's eight-byte description.
+    previous[24..32].copy_from_slice(&native[24..32]);
+    same_bytes(&migrate(&previous, latest, None).unwrap().bytes, &native);
+
+    // Populate fields from the end backwards so offsets stay relative to the fixture.
+    native[90811] = 3; // SavedMapMetadata.replay_start
+    native.splice(90819..90819, [1, 2, 3]);
+    let mut basic = vec![1, 1, 0, 0, 0]; // starting_dropships = Some(1)
+    basic.push(1);
+    basic.extend(1u64.to_le_bytes());
+    basic.extend(3u64.to_le_bytes());
+    basic.extend(b"APC");
+    basic.push(1);
+    basic.extend(1u64.to_le_bytes());
+    basic.extend(2i32.to_le_bytes());
+    native.splice(90568..90571, basic);
+    for at in [85507, 85499] {
+        // elite_burst_flhs, burst_flhs
+        native[at] = 1;
+        let mut offset = [1u64, 0].map(u64::to_le_bytes).concat();
+        offset.extend([6i32, -2, 3].map(i32::to_le_bytes).concat());
+        native.splice(at + 8..at + 8, offset);
+    }
+    let mut slots = vec![1, 1, 2, 0, 0, 0]; // MultiWeapon on, SelectCount = 2
+    slots.extend(1u64.to_le_bytes());
+    slots.extend(1i32.to_le_bytes()); // secondary slot
+    native.splice(84457..84467, slots);
+    native[485] = 1; // DropshipLoadouts.scenario.starting_dropships
+    same_bytes(&migrate(&native, latest, None).unwrap().bytes, &native);
+    let down = migrate(&native, older, None).unwrap();
+    for field in [
+        "dropship_loadouts",
+        "starting_dropships",
+        "allowable_units",
+        "allowable_unit_maximums",
+        "multi_weapon",
+        "multi_weapon_select_count",
+        "multi_weapon_is_secondary",
+        "burst_flhs",
+        "elite_burst_flhs",
+        "replay_start",
+    ] {
+        assert!(down.omitted.contains(field), "{field}");
+    }
+    same_bytes(&down.bytes, &previous);
+}
+
+#[test]
+fn new_module_modifiers_cannot_be_reinterpreted_on_downgrade() {
+    let mut save = fixture("8FD1415D", "sav");
+    // ModifierStore.modifiers with one entry, keyed by u64 and targeting a u64.
+    save[77090] = 1;
+    save.splice(77098..77098, [0; 49]);
+    let stat = 77098 + 16;
+    for (tag, name) in [(17, "PrimaryWeapon"), (24, "TurretTurnLimit")] {
+        save[stat] = tag;
+        same_bytes(
+            &migrate(&save, version("0.5.3"), None).unwrap().bytes,
+            &save,
+        );
+        for target in ["0.4.2", "0.5.2"] {
+            let err = migrate(&save, version(target), None).err().unwrap();
+            assert!(format!("{err:#}").contains(name));
+        }
+    }
+    // The earliest releases omit the entire module state, including modifiers.
+    for (target, sample) in Version::all().take(2).zip(SAMPLES) {
+        let reference = fixture(sample, "sav");
+        let down = migrate(&save, target, Some(&reference)).unwrap();
+        assert!(down.omitted.contains("ext_modules"));
+    }
+    save[stat] = 16; // BuildTime predates 0.5.3.
+    assert!(migrate(&save, version("0.5.2"), None).is_ok());
+}
+
+#[test]
+fn pending_dropship_commands_require_a_target_that_understands_them() {
+    let older = version("0.5.2");
+    let queued = |tag, payload: &[u8]| with_command("8FD1415D", 76653, tag, payload);
+    for (tag, opcode, name) in [(53, 0x38, "DropshipLoadout"), (54, 0x39, "DropshipDraft")] {
+        let mut picks = 1u64.to_le_bytes().to_vec();
+        picks.push(2);
+        picks.extend(0u64.to_le_bytes()); // empty base
+        let mut record = [0; 111];
+        record[0] = opcode;
+        record[7..9].copy_from_slice(&[1, 2]);
+        for save in [queued(tag, &picks), queued(45, &record)] {
+            let err = migrate(&save, older, None).err().unwrap();
+            assert!(format!("{err:#}").contains(name));
+        }
+        record[0] = 0x04;
+        record[7] = opcode; // Part of a MegaMission source ID.
+        assert!(migrate(&queued(45, &record), older, None).is_ok());
+    }
 }
 
 #[test]
@@ -326,6 +431,7 @@ fn zlib_storage_follows_target_support_and_rejects_missing_trailer() {
         ("0.5.0", true),
         ("0.5.1", true),
         ("0.5.2", true),
+        ("0.5.3", true),
     ] {
         let to = version(name);
         let converted = migrate(&stored, to, None).unwrap();
@@ -333,7 +439,7 @@ fn zlib_storage_follows_target_support_and_rejects_missing_trailer() {
         if name == "0.5.0" {
             same_bytes(&stored, &converted.bytes);
         }
-        if name == "0.5.2" {
+        if to == Version::LAST {
             let back = migrate(&converted.bytes, version("0.5.0"), None).unwrap();
             let mut expected = stored.clone();
             expected[h.rules_offset..h.rules_offset + 8].fill(0);

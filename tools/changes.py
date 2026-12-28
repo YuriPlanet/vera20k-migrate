@@ -7,7 +7,7 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-REVISION = "360910bdcfbc5f98e77a186d6bcede44c7bf4cd8"  # v0.5.2
+REVISION = "04f30c28c86bef51bdf9c3a45feac201f348f99b"  # v0.5.3
 HISTORY = "src/sim/snapshot/migration/history.rs"
 
 
