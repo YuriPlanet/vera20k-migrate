@@ -195,8 +195,8 @@ mod tests {
         let other = root.join("another game");
         fs::create_dir_all(&other)?;
         let old = sample("v0.4.0", 50);
-        let new = sample("8FD1415D", 10);
-        fs::write(root.join("0.5.3.SAV"), &old)?;
+        let new = sample("BCC82534", 10);
+        fs::write(root.join("0.5.4.SAV"), &old)?;
         fs::write(root.join("other.Bin"), &new)?;
         fs::write(root.join("other.sav.bak"), &new)?;
         fs::write(root.join("bad.sav"), [])?;

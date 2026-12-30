@@ -42,6 +42,7 @@ static ROWS: LazyLock<[&Kind; 6]> = LazyLock::new(|| {
 pub(crate) struct Converted {
     pub bytes: Vec<u8>,
     pub removed: BTreeSet<&'static str>,
+    pub keep_rules_hash: bool,
 }
 
 struct Walker<'a> {
@@ -53,6 +54,8 @@ struct Walker<'a> {
     copied: usize,
     out: Vec<u8>,
     removed: BTreeSet<&'static str>,
+    in_rules_ini: bool,
+    keep_rules_hash: bool,
     rows: [BTreeMap<u64, Cow<'a, [u8]>>; 6],
     slots: Vec<(usize, usize, u64)>,
     entities: BTreeSet<u64>,
@@ -69,6 +72,8 @@ pub(crate) fn convert(input: &[u8], head: &Header, to: Version) -> Result<Conver
         copied: 0,
         out: Vec::new(),
         removed: BTreeSet::new(),
+        in_rules_ini: false,
+        keep_rules_hash: false,
         rows: Default::default(),
         slots: Vec::new(),
         entities: BTreeSet::new(),
@@ -89,6 +94,7 @@ pub(crate) fn convert(input: &[u8], head: &Header, to: Version) -> Result<Conver
     Ok(Converted {
         bytes: w.out,
         removed: w.removed,
+        keep_rules_hash: w.keep_rules_hash,
     })
 }
 
@@ -174,6 +180,9 @@ impl<'a> Walker<'a> {
             }
             Kind::CommandRecord => {
                 let record = self.take(COMMAND_RECORD_LEN)?;
+                if edit && record[0] == 0x34 {
+                    self.check_module_message(record[7])?;
+                }
                 // Synchronized records carry an opcode instead of a Command enum tag.
                 if edit && self.from >= Version::DROPSHIPS && self.to < Version::DROPSHIPS {
                     let name = match record[0] {
@@ -244,6 +253,9 @@ impl<'a> Walker<'a> {
                     }
                 } else {
                     self.visit(&v.kind, "", depth + 1, edit)?;
+                    if edit && owner == "Command" && v.name == "ModuleMessage" {
+                        self.check_module_message(self.input[start + 4])?;
+                    }
                 }
             }
             Kind::Struct(fields) => {
@@ -326,7 +338,16 @@ impl<'a> Walker<'a> {
             }
             return Ok(());
         }
+        // Only the processed rules INI binds an offline profile to its digest.
+        // Extension INIs and individual type definitions also use SavedSection.
+        let rules_ini = owner == "ProcessedRulesLayers" && f.name == "ini";
+        if rules_ini {
+            self.in_rules_ini = true;
+        }
         self.visit(&f.kind, "", depth + 1, edit && !drop_field)?;
+        if rules_ini {
+            self.in_rules_ini = false;
+        }
         let data = &self.input[at..self.pos];
         if owner == "StoredPlanningState" && f.name == "extra_house_charges" {
             // PlanningState::restore_index requires nonnegative counters
@@ -343,6 +364,9 @@ impl<'a> Walker<'a> {
             return self.replace(at, self.pos, &[]);
         }
         match (owner, f.name) {
+            ("SavedSection", "name") if self.in_rules_ini => {
+                self.keep_rules_hash |= data[8..].eq_ignore_ascii_case(b"VERA20K.MatchCheat.v1");
+            }
             ("RulePolicy", "flags") if edit && self.to < self.from => {
                 // Unknown bits make the older game interpret a stock match
                 // as a custom one, requiring a nonexistent continuation.
@@ -391,6 +415,22 @@ impl<'a> Walker<'a> {
                 }
             }
             _ => {}
+        }
+        Ok(())
+    }
+
+    fn check_module_message(&self, source: u8) -> Result<()> {
+        // Both message encodings use 128 + layer instead of a ModuleSource tag.
+        if self.from >= Version::MOD_LAYERS && self.to < Version::MOD_LAYERS {
+            ensure!(
+                !(128..160).contains(&source),
+                t!(
+                    "wire.target_variant",
+                    version = self.to,
+                    owner = "ModuleSource",
+                    name = "ModLayer"
+                )
+            );
         }
         Ok(())
     }

@@ -2,7 +2,7 @@
 
 **English** · [简体中文](README.zh-CN.md)
 
-Migrate saves between any two VERA 20K desktop releases from **0.4.0 to 0.5.3**. The app works offline and saves the result as a new file.
+Migrate saves between any two VERA 20K desktop releases from **0.4.0 to 0.5.4**. The app works offline and saves the result as a new file.
 
 ![Save Migrator](docs/preview-en.png)
 
@@ -25,6 +25,8 @@ On [GitHub Releases](https://github.com/YuriPlanet/vera20k-migrate/releases), ch
 If your saves are missing, drop the game folder into the window or use **Saves → Choose folder**. Press `F5` to refresh or select **Auto-detect** to resume automatic discovery.
 
 **Keep the original save.** Downgrading can discard data that the older version cannot use. Upgrading again cannot restore it.
+
+If a downgrade from 0.5.4 stops at `ModuleSource.ModLayer`, the save references a stacked mod layer or a message for that layer. Use 0.5.4 with the original mods to load the save.
 
 ## Build and test
 

@@ -5,7 +5,7 @@ use std::path::Path;
 use vera20k_migrate::{Save, Version, header, migrate, migrate_file};
 
 // One real engine save per released layout, all on compat.map.
-const SAMPLES: [&str; 14] = [
+const SAMPLES: [&str; 15] = [
     "v0.4.0",
     "main-6d6caa108",
     "main-0b918d053",
@@ -20,6 +20,7 @@ const SAMPLES: [&str; 14] = [
     "kratos-aircraft-pitch",
     "E6BC4DF9",
     "8FD1415D",
+    "BCC82534",
 ];
 
 fn fixture(name: &str, kind: &str) -> Vec<u8> {
@@ -350,6 +351,154 @@ fn pending_dropship_commands_require_a_target_that_understands_them() {
 }
 
 #[test]
+fn commander_and_projectile_extensions_leave_older_state_intact() {
+    let mut previous = fixture("8FD1415D", "sav");
+    // Add a commander with a team report and a projectile in flight. Mark
+    // fields immediately following the new options to detect misalignment.
+    let mut commander = vec![0; 495 + 87]; // 0.5.3 CommanderState + TeamReport
+    commander[493] = 1; // Some(report)
+    commander[494 + 70] = 1; // Mode.Advance
+    previous[3438] = 1;
+    previous.splice(3439..3439, commander);
+    let mut shot = vec![0; 8 + 204]; // map key + 0.5.3 Projectile
+    shot[0] = 1;
+    shot[8] = 1;
+    shot[8 + 109] = 42; // speed_leptons_per_frame
+    previous[3179] = 1;
+    previous.splice(3187..3187, shot);
+
+    let mut upgraded = migrate(&previous, version("0.5.4"), None).unwrap().bytes;
+    let report = 3439 + (8 + 205) + 536;
+    assert_eq!(&upgraded[report + 70..report + 72], &[0, 1]);
+    upgraded.splice(report + 70..report + 71, [1, 3, 0, 4, 0, 90, 0, 0, 0]);
+    let army = 3439 + (8 + 205) + 4;
+    upgraded[army + 114] = 70; // front_retry
+    upgraded[army + 58] = 30; // insertion_retry
+    let cell = 3187 + 8 + 109;
+    assert_eq!(&upgraded[cell..cell + 2], &[0, 42]);
+    upgraded.splice(cell..cell + 1, [1, 3, 0, 4, 0]);
+    let down = migrate(&upgraded, version("0.5.3"), None).unwrap();
+    for field in [
+        "approach_time",
+        "front_retry",
+        "insertion_retry",
+        "ice_charge_cell",
+    ] {
+        assert!(down.omitted.contains(field), "{field}");
+    }
+    same_bytes(&down.bytes, &previous);
+}
+
+#[test]
+fn ice_charges_and_layer_claims_match_native_defaults_and_downgrade_cleanly() {
+    let current = version("0.5.4");
+    let older = version("0.5.3");
+    let mut native = fixture("BCC82534", "sav");
+    let mut previous = fixture("8FD1415D", "sav");
+    previous[24..32].copy_from_slice(&native[24..32]);
+    same_bytes(&migrate(&previous, current, None).unwrap().bytes, &native);
+
+    // One house with different mod, map, bot and seat bytes. The new claim
+    // map sits between by_mod and by_map, the bot policy follows bot_seat.
+    previous[77211] = 1;
+    previous.splice(77219..77219, [0, 0, 0, 0, 1, 2, 4, 1]);
+    native[77219] = 1;
+    let mut claim = vec![0, 0, 0, 0, 1];
+    claim.extend(0u64.to_le_bytes());
+    claim.extend([2, 4, 1]);
+    claim.extend(0u32.to_le_bytes()); // Compatibility
+    native.splice(77227..77227, claim);
+    same_bytes(&migrate(&previous, current, None).unwrap().bytes, &native);
+
+    native[77243] = 1; // StandardPlayer
+    native[77232] = 1;
+    native.splice(77240..77240, [1, 8]); // layer 1 claims a domain
+    native[72207] = 1; // WorldMap.ice_charges
+    let mut charge = vec![3, 0, 4, 0]; // cell (3, 4)
+    charge.extend([0; 32]); // Bomb with no planter, sound or weapon
+    native.splice(72215..72215, charge);
+    same_bytes(&migrate(&native, current, None).unwrap().bytes, &native);
+    let down = migrate(&native, older, None).unwrap();
+    for field in ["ice_charges", "by_mod_layer", "bot_policy"] {
+        assert!(down.omitted.contains(field), "{field}");
+    }
+    same_bytes(&down.bytes, &previous);
+}
+
+#[test]
+fn stacked_module_sources_cannot_be_reinterpreted_as_base_modules() {
+    let mut save = fixture("BCC82534", "sav");
+    save[77243] = 1; // ClientMessages.pending
+    let mut message = vec![3, 0, 0, 0, 1]; // ModuleSource.ModLayer(1)
+    message.extend([0; 16]); // sender and empty data
+    save.splice(77251..77251, message);
+    same_bytes(
+        &migrate(&save, version("0.5.4"), None).unwrap().bytes,
+        &save,
+    );
+    let err = migrate(&save, version("0.5.3"), None).err().unwrap();
+    assert!(format!("{err:#}").contains("ModuleSource.ModLayer"));
+    save[77251] = 2; // Bot(1) retains its tag across the boundary.
+    assert!(migrate(&save, version("0.5.3"), None).is_ok());
+}
+
+#[test]
+fn offline_profiles_keep_the_original_digest_only_for_processed_rules() {
+    let mut save = fixture("8FD1415D", "sav");
+    let rules = header(&save).unwrap().rules_offset;
+    let digest = 0x1234_5678_9abc_def0u64;
+    save[rules..rules + 8].copy_from_slice(&digest.to_le_bytes());
+    let target = version("0.5.4");
+    let converted_hash = |bytes: &[u8]| {
+        let result = migrate(bytes, target, None).unwrap();
+        header(&result.bytes).unwrap().rules_hash
+    };
+    let name = b"vera20k.MatchCheat.v1";
+    let mut section = (name.len() as u64).to_le_bytes().to_vec();
+    section.extend(name);
+    section.extend([0; 24]); // entries, key_order, projected_values
+
+    // The same section in an extension's private rules_ini has no effect.
+    let mut extension = save.clone();
+    let mut ini = vec![1];
+    ini.extend(1u64.to_le_bytes());
+    ini.extend(&section);
+    extension.splice(77130..77131, ini);
+    assert_eq!(converted_hash(&extension), 0);
+
+    // The engine checks the section name, even before validating its contents.
+    save[77503] += 1; // ProcessedRulesLayers.ini.sections
+    save.splice(77511..77511, section);
+    assert_eq!(converted_hash(&save), digest);
+    save[77519] = b'X';
+    assert_eq!(converted_hash(&save), 0);
+}
+
+#[test]
+fn stacked_mod_messages_require_a_target_that_understands_the_layer() {
+    let older = version("0.5.3");
+    let queued = |tag, payload: &[u8]| with_command("BCC82534", 76661, tag, payload);
+    for source in [0, 1, 128, 129, 159] {
+        let mut message = [0; 9]; // ModuleMessage with empty data
+        message[0] = source;
+        let mut record = [0; 111];
+        record[0] = 0x34;
+        record[7] = source;
+        for save in [queued(47, &message), queued(45, &record)] {
+            let result = migrate(&save, older, None);
+            if source < 2 {
+                result.unwrap();
+            } else {
+                let err = result.err().unwrap();
+                assert!(format!("{err:#}").contains("ModuleSource.ModLayer"));
+            }
+        }
+        record[0] = 0x04; // The same byte in a MegaMission belongs to an ID.
+        assert!(migrate(&queued(45, &record), older, None).is_ok());
+    }
+}
+
+#[test]
 fn downgrade_masks_only_the_flags_missing_in_the_target() {
     let latest = fixture("kratos-aircraft-pitch", "sav");
     // Stock multiplayer RulePolicy in the frozen engine worlds. Retaining
@@ -432,6 +581,7 @@ fn zlib_storage_follows_target_support_and_rejects_missing_trailer() {
         ("0.5.1", true),
         ("0.5.2", true),
         ("0.5.3", true),
+        ("0.5.4", true),
     ] {
         let to = version(name);
         let converted = migrate(&stored, to, None).unwrap();

@@ -94,7 +94,8 @@ pub fn check_reference(src: &Header, to: Version, reference: &Header) -> Result<
 
 /// The two oldest games recompute a content-dependent digest on load.
 /// Only a matching save produced with the target game and assets can
-/// supply this offline. Later releases recognize the converted-save marker.
+/// supply this offline. Later releases recognize the converted-save marker,
+/// except for offline profiles that require the writer's original digest.
 pub fn migrate(bytes: &[u8], to: Version, reference: Option<&[u8]>) -> Result<Migration> {
     let head = header(bytes)?;
     let from = Version::from_layout(head.layout)?;
@@ -118,7 +119,9 @@ pub fn migrate(bytes: &[u8], to: Version, reference: Option<&[u8]>) -> Result<Mi
         });
     }
     let out = &mut converted.bytes;
-    out[head.rules_offset..head.rules_offset + 8].copy_from_slice(&rules_hash.to_le_bytes());
+    if to < Version::OFFLINE_PROFILES || !converted.keep_rules_hash {
+        out[head.rules_offset..head.rules_offset + 8].copy_from_slice(&rules_hash.to_le_bytes());
+    }
     let result = header(out)?;
     ensure!(result.layout == to.layout(), t!("save.output_version"));
     wire::convert(out, &result, to).with_context(|| t!("save.output_validation"))?;

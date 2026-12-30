@@ -24,16 +24,16 @@
 
 省略缺省字节时，按照目标类型的结构写零值。计时器示例写入小端的 `-1i32` 和 `0i32`，表示尚未启动。未登记的成员按 0.4.0 已存在处理，但仍受外层字段的版本限制。两张表不能重复登记同一成员。
 
-## 复现 0.5.3 的布局
+## 复现 0.5.4 的布局
 
-本节命令从迁移工具仓库根目录运行。假设 `../vera20k` 是包含上游提交 `04f30c28c86bef51bdf9c3a45feac201f348f99b` 的 Git 仓库。可用以下命令在独立目录检出该版本，保留原仓库的工作区。
+本节命令从迁移工具仓库根目录运行。假设 `../vera20k` 是包含上游提交 `1ebc53b1a7bad5f46c19577e611f12b13ff0e1c4` 的 Git 仓库。可用以下命令在独立目录检出该版本，保留原仓库的工作区。
 
 ```sh
 git clone --local --no-checkout ../vera20k target/format-engine
-git -C target/format-engine checkout --detach 04f30c28c86bef51bdf9c3a45feac201f348f99b
+git -C target/format-engine checkout --detach 1ebc53b1a7bad5f46c19577e611f12b13ff0e1c4
 ```
 
-在仓库根目录用 Python 3 执行以下代码。使用字节流接收上游 `src/bin/snapshot-layout.rs` 的标准输出，避免终端改变编码和换行。上游 `src/sim/snapshot.rs` 中的 `layout_id` 对描述的原始字节计算 SHA-256，将前四个字节按小端整数读取并置最高位。0.5.3 的结果是 `0x8FD1415D`。
+在仓库根目录用 Python 3 执行以下代码。使用字节流接收上游 `src/bin/snapshot-layout.rs` 的标准输出，避免终端改变编码和换行。上游 `src/sim/snapshot.rs` 中的 `layout_id` 对描述的原始字节计算 SHA-256，将前四个字节按小端整数读取并置最高位。0.5.4 的结果是 `0xBCC82534`。
 
 ```python
 from hashlib import sha256
@@ -49,7 +49,7 @@ def describe(*args):
 
 data = describe("--describe")
 layout = int.from_bytes(sha256(data).digest()[:4], "little") | 0x80000000
-assert layout == int(describe()) == 0x8FD1415D
+assert layout == int(describe()) == 0xBCC82534
 Path("schemas/snapshot.txt").write_bytes(data)
 ```
 
@@ -78,9 +78,12 @@ python tools/changes.py ../vera20k --check
 - 0.5.2 增加了 `Command.SelectGesture`。固定 111 字节的 `CommandRecord` 也增加了扩展地图坐标（目标类型 `0x8B`）和编队批次（`0x37` 中的 `0x84`）。旧版无法执行这些指令，工具会拒绝降级。可在源版本完成或取消相应操作后重新存档。核对时参见上游 `src/sim/command.rs`、`src/sim/world/planning.rs` 和 `src/sim/planning_batch.rs`。
 - 0.5.3 引入运输机配载、回放起点和多武器设置。升级时按引擎默认值写入空配载、空回放数据和未启用的多武器设置。降级时移除这些字段。若仍有运输机指令排队，工具会拒绝降级。指令可以是 `Command.DropshipLoadout` 或 `Command.DropshipDraft`，也可以是 `CommandRecord` 的操作码 `0x38` 或 `0x39`。
 - 0.5.3 新增八种 `Stat` 修饰符。降级到 0.4.2 至 0.5.2 时，目标版本保留扩展模块但无法识别这些修饰符，工具遇到它们会拒绝降级。0.4.0 和 0.4.1 没有 `Simulation.ext_modules` 字段，降级时会连同修饰符一起移除整个字段。
+- 0.5.4 扩展了指挥官的协同进攻、运输和前哨状态，新增冰面炸弹及弹丸的冰面目标。升级时这些状态为空或零，`HouseClaim.bot_policy` 默认为 `Compatibility`，`by_mod_layer` 为空。降级时移除这些新增字段。
+- 0.5.4 的多模组来源 `ModuleSource.ModLayer` 无法映射到旧版。目标版本需要保留的字段中若有此来源，或排队的模块消息指向叠加层，工具会拒绝降级。`Command.ModuleMessage` 和操作码为 `0x34` 的 `CommandRecord` 都用 128 至 159 表示叠加层。
+- 迁移到 0.5.4 时，若 `ProcessedRulesLayers.ini` 包含 `VERA20K.MatchCheat.v1` 节（忽略 ASCII 大小写），则按引擎的 `migrate_named` 保留原规则摘要。引擎读档时仍会核对摘要和玩家席位。其他存档沿用普通转换标记。
 
 ## 来源与许可
 
-布局描述、历史表及测试样本来自 [YuriPlanet/vera20k](https://github.com/YuriPlanet/vera20k/tree/04f30c28c86bef51bdf9c3a45feac201f348f99b)。上游许可和附加条款见 [LICENSE-GPL](https://github.com/YuriPlanet/vera20k/blob/04f30c28c86bef51bdf9c3a45feac201f348f99b/LICENSE-GPL) 和 [LEGAL.md](https://github.com/YuriPlanet/vera20k/blob/04f30c28c86bef51bdf9c3a45feac201f348f99b/LEGAL.md)。
+布局描述、历史表及测试样本来自 [YuriPlanet/vera20k](https://github.com/YuriPlanet/vera20k/tree/1ebc53b1a7bad5f46c19577e611f12b13ff0e1c4)。上游许可和附加条款见 [LICENSE-GPL](https://github.com/YuriPlanet/vera20k/blob/1ebc53b1a7bad5f46c19577e611f12b13ff0e1c4/LICENSE-GPL) 和 [LEGAL.md](https://github.com/YuriPlanet/vera20k/blob/1ebc53b1a7bad5f46c19577e611f12b13ff0e1c4/LEGAL.md)。
 
 本项目按正式版整理上游变更历史，补充版本差异并实现双向转换。项目许可见 [LICENSE](../LICENSE)。

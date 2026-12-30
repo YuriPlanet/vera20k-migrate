@@ -14,6 +14,8 @@ impl Version {
     pub(crate) const WIDE_OVERLAYS: Self = Self(11);
     pub(crate) const EXTENDED_ORDERS: Self = Self(12);
     pub(crate) const DROPSHIPS: Self = Self(13);
+    pub(crate) const MOD_LAYERS: Self = Self(14);
+    pub(crate) const OFFLINE_PROFILES: Self = Self(14);
 
     pub fn all() -> impl DoubleEndedIterator<Item = Self> + ExactSizeIterator {
         (0..RELEASES.len()).map(Self)
