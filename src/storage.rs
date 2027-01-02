@@ -7,6 +7,8 @@ use anyhow::{Context, Result, ensure};
 use flate2::{Compression, Decompress, FlushDecompress, Status, write::ZlibEncoder};
 use rust_i18n::t;
 
+use crate::Version;
+
 pub const MAX_BYTES: usize = 512 * 1024 * 1024;
 const MAGIC: &[u8; 8] = b"VERA20K\0";
 const ZLIB: &[u8; 8] = b"VERAZL1\0";
@@ -22,6 +24,8 @@ pub struct Header {
     pub tick: u64,
     pub timestamp: u64,
     pub compatibility: u32,
+    /// Empty for older layouts. The layout ID determines the wire format.
+    pub build_version: String,
     pub compressed: bool,
     pub len: usize,
     pub rules_offset: usize,
@@ -107,6 +111,12 @@ pub fn header(bytes: &[u8]) -> Result<Header> {
         compatibility == 0,
         t!("storage.capability", compatibility = compatibility)
     );
+    // The writer's version is part of the plaintext prefix, even with zlib.
+    let build_version = if Version::from_layout(layout)? >= Version::BUILD_VERSION {
+        string(&mut input)?
+    } else {
+        String::new()
+    };
     Ok(Header {
         layout,
         description,
@@ -116,6 +126,7 @@ pub fn header(bytes: &[u8]) -> Result<Header> {
         tick,
         timestamp,
         compatibility,
+        build_version,
         compressed: input.starts_with(ZLIB),
         len: bytes.len() - input.len(),
         rules_offset,

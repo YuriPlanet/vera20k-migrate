@@ -56,6 +56,10 @@
     "zh-CN": "%{version} 无法表示 %{owner}.%{name}，请先在源版本结束相关操作再存档",
     "en": "Version %{version} does not support %{owner}.%{name}. Finish the action in the source version and save again."
   },
+  "wire.active_takeover": {
+    "zh-CN": "%{version} 无法保留由电脑临时代管的玩家席位。请在源版本让玩家收回控制权后再存档。",
+    "en": "Version %{version} cannot preserve a player seat under computer control. Have the player take back control in the source version and save again."
+  },
   "wire.extended_order": {
     "zh-CN": "%{version} 不支持存档中的扩展地图坐标或编队指令，请在源版本执行或取消相关指令后再存档",
     "en": "Version %{version} does not support the extended map coordinates or formation orders in this save. Complete or cancel these orders in the source version and save again."

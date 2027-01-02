@@ -187,15 +187,16 @@ fn all_changes_resolve_to_fields_and_variants() {
         .chain(include_str!("../schemas/supplement.txt").lines())
     {
         let cols: Vec<_> = line.split_ascii_whitespace().collect();
-        // The engine's migration history also names TerrainObjectType,
-        // which is not reachable from the desktop GameSnapshot.
-        if cols[1] == "TerrainObjectType" {
-            continue;
-        }
+        let ty = match cols[1] {
+            // The desktop snapshot inlines the header and omits TerrainObjectType.
+            "GameSnapshotHeader" => "GameSnapshot",
+            "TerrainObjectType" => continue,
+            ty => ty,
+        };
         let name = cols[2].trim_start_matches('@');
         assert!(
             SCHEMA.nodes.iter().any(|(owner, kind)| {
-                if *owner != cols[1] {
+                if *owner != ty {
                     return false;
                 }
                 let fields = match kind {

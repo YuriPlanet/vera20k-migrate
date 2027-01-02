@@ -5,7 +5,7 @@ use std::path::Path;
 use vera20k_migrate::{Save, Version, header, migrate, migrate_file};
 
 // One real engine save per released layout, all on compat.map.
-const SAMPLES: [&str; 15] = [
+const SAMPLES: [&str; 16] = [
     "v0.4.0",
     "main-6d6caa108",
     "main-0b918d053",
@@ -21,6 +21,7 @@ const SAMPLES: [&str; 15] = [
     "E6BC4DF9",
     "8FD1415D",
     "BCC82534",
+    "B43DEA87",
 ];
 
 fn fixture(name: &str, kind: &str) -> Vec<u8> {
@@ -63,6 +64,10 @@ fn all_release_pairs_preserve_metadata_and_use_the_target_rules_policy() {
             if from == to {
                 same_bytes(&result.bytes, src);
             } else {
+                let target_header = header(target).unwrap();
+                expected.len =
+                    target_header.len - target_header.description.len() + h.description.len();
+                expected.build_version = target_header.build_version;
                 expected.rules_hash = reference.map_or(0, |r| header(r).unwrap().rules_hash);
             }
             if from <= to {
@@ -499,21 +504,168 @@ fn stacked_mod_messages_require_a_target_that_understands_the_layer() {
 }
 
 #[test]
+fn build_version_precedes_the_body_and_never_overrides_the_layout() {
+    let native = fixture("B43DEA87", "sav");
+    let previous = fixture("BCC82534", "sav");
+    let h = header(&native).unwrap();
+    let old = header(&previous).unwrap();
+    assert_eq!(h.build_version, "0.5.5");
+    assert!(old.build_version.is_empty());
+    assert_eq!(h.len, old.len + 8 + h.build_version.len());
+    for end in old.len..h.len {
+        assert!(header(&native[..end]).is_err());
+    }
+    let mut invalid = native.clone();
+    invalid[h.len - 1] = 0xff;
+    assert!(header(&invalid).is_err());
+
+    let current = version("0.5.5");
+    let older = version("0.5.4");
+    let expected = migrate(&native, older, None).unwrap().bytes;
+    for label in ["", "0.5.4", "0.5.5-preview"] {
+        let mut save = native[..old.len].to_vec();
+        save.extend((label.len() as u64).to_le_bytes());
+        save.extend(label.as_bytes());
+        save.extend(&native[h.len..]);
+        let parsed = header(&save).unwrap();
+        assert_eq!(parsed.build_version, label);
+        assert_eq!(parsed.len, old.len + 8 + label.len());
+        same_bytes(&migrate(&save, current, None).unwrap().bytes, &save);
+        same_bytes(&migrate(&save, older, None).unwrap().bytes, &expected);
+    }
+}
+
+#[test]
+fn laser_trails_follow_manager_stores_and_precede_client_data() {
+    let mut old = fixture("v0.4.0-alpha", "sav");
+    let tail = b"client data";
+    old.extend(tail);
+    let current = version("0.5.5");
+    let mut save = migrate(&old, current, None).unwrap().bytes;
+    let at = save.len() - tail.len() - 1;
+    assert_eq!(save[at], 0); // saved_laser_trails = None
+    let mut trails = vec![1];
+    trails.extend(1u64.to_le_bytes()); // one owner
+    trails.extend(0u32.to_le_bytes()); // Techno
+    trails.extend(2u64.to_le_bytes());
+    trails.extend([0; 6]); // optional types and house, tunnel and drop pod flags
+    trails.extend(0u64.to_le_bytes()); // no suppressed attachments
+    trails.extend(1u64.to_le_bytes()); // one trail
+    trails.extend([0; 20]); // type, Intrinsic, FLH
+    trails.extend([0, 1]); // off turret, Some(last_location)
+    trails.extend([3i32, 4, 5].map(i32::to_le_bytes).concat());
+    trails.extend([1, 0, 220, 10, 20]); // visible, uncloaked, RGB
+    save.splice(at..at + 1, trails);
+    same_bytes(&migrate(&save, current, None).unwrap().bytes, &save);
+    let result = migrate(&save, Version::FIRST, Some(&old)).unwrap();
+    assert!(result.omitted.contains("saved_laser_trails"));
+    same_bytes(&result.bytes, &old);
+}
+
+#[test]
+fn takeover_settings_and_weapon_extensions_match_native_defaults() {
+    let current = version("0.5.5");
+    let older = version("0.5.4");
+    let mut native = fixture("B43DEA87", "sav");
+    let mut previous = fixture("BCC82534", "sav");
+    previous[24..32].copy_from_slice(&native[24..32]); // same description
+    same_bytes(&migrate(&previous, current, None).unwrap().bytes, &native);
+
+    // Change fields in reverse order to keep offsets relative to the fixture.
+    native.splice(87646..87648, [1, 40, 0, 0, 0, 1]); // InitialStrength, reached
+    native[85795] = 1; // revenge_weapon = Some("Zap")
+    native.splice(85796..85796, 3u64.to_le_bytes().into_iter().chain(*b"Zap"));
+    native[84671] = 1; // phobos_voice_weapon_attacks = [None]
+    native.insert(84679, 0);
+    native[84670] = 1; // read_multi_weapon
+    native[84563..84567].copy_from_slice(&2i32.to_le_bytes()); // ForceWeapon
+    native.splice(78866..78875, [0]); // kratos_attach_effect_types = None
+    native[736] = 1; // computer_takeover enabled, nobody under AI control
+    native[486] = 1; // one player choosing a dropship loadout
+    native.splice(494..494, [0, 0, 0, 0, 91, 0, 0, 0]);
+    native[362] = 1; // player_signs[0] = Some(91)
+    native.splice(370..370, [0, 1, 91, 0, 0, 0]);
+    same_bytes(&migrate(&native, current, None).unwrap().bytes, &native);
+    let down = migrate(&native, older, None).unwrap();
+    for field in [
+        "build_version",
+        "computer_takeover",
+        "player_signs",
+        "choosing",
+        "kratos_attach_effect_types",
+        "phobos_weapon_selection",
+        "phobos_voice_weapon_attacks",
+        "revenge_weapon",
+        "phobos_initial_strength",
+    ] {
+        assert!(down.omitted.contains(field), "{field}");
+    }
+    same_bytes(&down.bytes, &previous);
+}
+
+#[test]
+fn an_active_computer_takeover_cannot_lose_the_original_player_seat() {
+    let mut save = fixture("B43DEA87", "sav");
+    save[736] = 1; // GameOptions.computer_takeover
+    save[3410] = 1; // HouseUiName.Computer
+    save[3465..3467].fill(0); // is_human, player_control
+    // stand_in retains the player's TypeName, Normal difficulty and presence.
+    save.splice(71932..71933, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0]);
+    same_bytes(
+        &migrate(&save, version("0.5.5"), None).unwrap().bytes,
+        &save,
+    );
+    let err = migrate(&save, version("0.5.4"), None).err().unwrap();
+    assert!(format!("{err:#}").contains("HouseState.stand_in"));
+}
+
+#[test]
+fn pending_takeover_commands_require_a_target_that_understands_them() {
+    let older = version("0.5.4");
+    let queued = |tag, payload: &[u8]| with_command("B43DEA87", 76740, tag, payload);
+    // HandOver to a computer and Presence with the player's last known frame.
+    for (tag, opcode, name, payload) in [
+        (55, 0x3a, "HandOver", &[0, 0, 0, 0, 1, 0, 0, 0, 2][..]),
+        (56, 0x3b, "Presence", &[1, 91, 0, 0, 0][..]),
+    ] {
+        let mut record = [0; 111];
+        record[0] = opcode;
+        record[7..12].copy_from_slice(&payload[..5]);
+        if tag == 55 {
+            record[11] = 2; // A record uses a single controller byte.
+        }
+        for save in [queued(tag, payload), queued(45, &record)] {
+            let err = migrate(&save, older, None).err().unwrap();
+            assert!(format!("{err:#}").contains(name));
+        }
+        record[0] = 0x04;
+        record[7] = opcode; // Part of a MegaMission source ID.
+        assert!(migrate(&queued(45, &record), older, None).is_ok());
+    }
+}
+
+#[test]
 fn downgrade_masks_only_the_flags_missing_in_the_target() {
-    let latest = fixture("kratos-aircraft-pitch", "sav");
+    let mut latest = fixture("B43DEA87", "sav");
     // Stock multiplayer RulePolicy in the frozen engine worlds. Retaining
     // an unknown bit makes the older client demand a custom continuation.
     let stock = 0x1_79fb_c1ffu64;
     let commander = 1 << 33;
     let bot_economy = 1 << 34;
+    let player_harvest = 1 << 35;
+    let existing = stock | commander | bot_economy;
+    // The fixture was upgraded from an earlier game. New games set bit 35.
+    assert_eq!(&latest[344..352], &existing.to_le_bytes());
+    latest[344..352].copy_from_slice(&(existing | player_harvest).to_le_bytes());
     assert_eq!(
-        &latest[344..352],
-        &(stock | commander | bot_economy).to_le_bytes()
+        &migrate(&latest, version("0.5.5"), None).unwrap().bytes[344..352],
+        &(existing | player_harvest).to_le_bytes()
     );
     for (target, offset, expected) in [
-        ("0.4.5", 312, stock),
-        ("0.4.6", 312, stock | commander),
-        ("0.5.0", 344, stock | commander),
+        ("0.4.5", 299, stock),
+        ("0.4.6", 299, stock | commander),
+        ("0.5.0", 331, stock | commander),
+        ("0.5.4", 331, existing),
     ] {
         let result = migrate(&latest, version(target), None).unwrap();
         assert!(result.omitted.contains("RulePolicy.flags"));
@@ -582,10 +734,13 @@ fn zlib_storage_follows_target_support_and_rejects_missing_trailer() {
         ("0.5.2", true),
         ("0.5.3", true),
         ("0.5.4", true),
+        ("0.5.5", true),
     ] {
         let to = version(name);
         let converted = migrate(&stored, to, None).unwrap();
-        assert_eq!(header(&converted.bytes).unwrap().compressed, compressed);
+        let head = header(&converted.bytes).unwrap();
+        assert_eq!(head.compressed, compressed);
+        let len = head.len;
         if name == "0.5.0" {
             same_bytes(&stored, &converted.bytes);
         }

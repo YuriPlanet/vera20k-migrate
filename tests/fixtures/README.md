@@ -1,8 +1,8 @@
 # 存档测试样本
 
-样本来自 [VERA 20K 0.5.4 的测试目录](https://github.com/YuriPlanet/vera20k/tree/1ebc53b1a7bad5f46c19577e611f12b13ff0e1c4/tools/save_compatibility/fixtures)，已与上游 `SHA256SUMS` 核对。
+样本来自 [VERA 20K 0.5.5 的测试目录](https://github.com/YuriPlanet/vera20k/tree/47d10a14c04746fc26b6b0786b43d6d20e329e82/tools/save_compatibility/fixtures)，已与上游 `SHA256SUMS` 核对。
 
-`*.sav.zlib` 保存原始样本，`*.golden.zlib` 保存由 0.5.4 引擎转换并通过 `GameSnapshot::load_with_resources` 验证的字节。两种文件都使用 Python 的 `zlib.compress(data, 9)` 压缩整个文件以节省仓库空间。游戏内的可选压缩只处理正文，测试会单独构建这种格式。
+`*.sav.zlib` 保存原始样本，`*.golden.zlib` 保存由 0.5.5 引擎转换并通过 `GameSnapshot::load_with_resources` 验证的字节。两种文件都使用 Python 的 `zlib.compress(data, 9)` 压缩整个文件以节省仓库空间。游戏内的可选压缩只处理正文，测试会单独构建这种格式。
 
 `tests/matrix.rs` 的 `SAMPLES` 按版本顺序为每个布局选取一份使用同一地图的存档。部分样本来自写出相同布局的开发提交，版本判断使用布局号。单位、光效、动画序列样本另测，以保留各自不同的地图摘要。
 
@@ -12,9 +12,11 @@
 
 0.5.4 使用 `BCC82534.sav`。测试对照 0.5.3 样本检查冰面炸弹、阵营权限和多模组消息的转换，并在不同的 INI 中插入同名节，检查离线对局规则摘要的保留条件。
 
+0.5.5 使用 `B43DEA87.sav`。测试检查文件头中的构建版本、电脑接管状态与排队指令、武器扩展和激光轨迹，并将四份旧版样本的升级结果与 0.5.5 引擎的输出逐字节比对。
+
 ## 重新生成
 
-运行 `cargo test --test matrix` 可直接使用仓库中的样本。若要重建预期输出，在引擎仓库检出提交 `1ebc53b1a7bad5f46c19577e611f12b13ff0e1c4`，在 `src/sim/snapshot_crate/Cargo.toml` 文件末尾添加以下配置。
+运行 `cargo test --test matrix` 可直接使用仓库中的样本。若要重建预期输出，在引擎仓库检出提交 `47d10a14c04746fc26b6b0786b43d6d20e329e82`，在 `src/sim/snapshot_crate/Cargo.toml` 文件末尾添加以下配置。
 
 ```toml
 [[bin]]

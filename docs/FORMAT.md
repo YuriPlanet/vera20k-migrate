@@ -24,16 +24,16 @@
 
 省略缺省字节时，按照目标类型的结构写零值。计时器示例写入小端的 `-1i32` 和 `0i32`，表示尚未启动。未登记的成员按 0.4.0 已存在处理，但仍受外层字段的版本限制。两张表不能重复登记同一成员。
 
-## 复现 0.5.4 的布局
+## 复现 0.5.5 的布局
 
-本节命令从迁移工具仓库根目录运行。假设 `../vera20k` 是包含上游提交 `1ebc53b1a7bad5f46c19577e611f12b13ff0e1c4` 的 Git 仓库。可用以下命令在独立目录检出该版本，保留原仓库的工作区。
+本节命令从迁移工具仓库根目录运行。假设 `../vera20k` 是包含上游提交 `47d10a14c04746fc26b6b0786b43d6d20e329e82` 的 Git 仓库。可用以下命令在独立目录检出该版本，保留原仓库的工作区。
 
 ```sh
 git clone --local --no-checkout ../vera20k target/format-engine
-git -C target/format-engine checkout --detach 1ebc53b1a7bad5f46c19577e611f12b13ff0e1c4
+git -C target/format-engine checkout --detach 47d10a14c04746fc26b6b0786b43d6d20e329e82
 ```
 
-在仓库根目录用 Python 3 执行以下代码。使用字节流接收上游 `src/bin/snapshot-layout.rs` 的标准输出，避免终端改变编码和换行。上游 `src/sim/snapshot.rs` 中的 `layout_id` 对描述的原始字节计算 SHA-256，将前四个字节按小端整数读取并置最高位。0.5.4 的结果是 `0xBCC82534`。
+在仓库根目录用 Python 3 执行以下代码。使用字节流接收上游 `src/bin/snapshot-layout.rs` 的标准输出，避免终端改变编码和换行。上游 `src/sim/snapshot.rs` 中的 `layout_id` 对描述的原始字节计算 SHA-256，将前四个字节按小端整数读取并置最高位。0.5.5 的结果是 `0xB43DEA87`。
 
 ```python
 from hashlib import sha256
@@ -49,11 +49,11 @@ def describe(*args):
 
 data = describe("--describe")
 layout = int.from_bytes(sha256(data).digest()[:4], "little") | 0x80000000
-assert layout == int(describe()) == 0xBCC82534
+assert layout == int(describe()) == 0xB43DEA87
 Path("schemas/snapshot.txt").write_bytes(data)
 ```
 
-[tools/changes.py](../tools/changes.py) 通过 `git show` 读取指定提交的 `src/sim/snapshot/migration/history.rs`，提取上游的布局表和祖先遍历函数，和 [tools/changes.rs](../tools/changes.rs) 一起用 `rustc` 编译运行。它只统计各正式版继承的变化，排除尚未合并的分支。如果只想复核现有变更表，可直接运行第二条命令。
+[tools/changes.py](../tools/changes.py) 通过 `git show` 从指定提交的 `src/sim/snapshot/migration/history.rs` 提取布局表和祖先遍历函数，从 `src/sim/snapshot/migration.rs` 提取 Kratos 和 Phobos 的缺省字节，再和 [tools/changes.rs](../tools/changes.rs) 一起用 `rustc` 编译运行。它只统计各正式版继承的变化，排除尚未合并的分支。如果只想复核现有变更表，可直接运行第二条命令。
 
 ```sh
 python tools/changes.py ../vera20k
@@ -80,10 +80,13 @@ python tools/changes.py ../vera20k --check
 - 0.5.3 新增八种 `Stat` 修饰符。降级到 0.4.2 至 0.5.2 时，目标版本保留扩展模块但无法识别这些修饰符，工具遇到它们会拒绝降级。0.4.0 和 0.4.1 没有 `Simulation.ext_modules` 字段，降级时会连同修饰符一起移除整个字段。
 - 0.5.4 扩展了指挥官的协同进攻、运输和前哨状态，新增冰面炸弹及弹丸的冰面目标。升级时这些状态为空或零，`HouseClaim.bot_policy` 默认为 `Compatibility`，`by_mod_layer` 为空。降级时移除这些新增字段。
 - 0.5.4 的多模组来源 `ModuleSource.ModLayer` 无法映射到旧版。目标版本需要保留的字段中若有此来源，或排队的模块消息指向叠加层，工具会拒绝降级。`Command.ModuleMessage` 和操作码为 `0x34` 的 `CommandRecord` 都用 128 至 159 表示叠加层。
-- 迁移到 0.5.4 时，若 `ProcessedRulesLayers.ini` 包含 `VERA20K.MatchCheat.v1` 节（忽略 ASCII 大小写），则按引擎的 `migrate_named` 保留原规则摘要。引擎读档时仍会核对摘要和玩家席位。其他存档沿用普通转换标记。
+- 迁移到 0.5.4 及以后版本时，若 `ProcessedRulesLayers.ini` 包含 `VERA20K.MatchCheat.v1` 节（忽略 ASCII 大小写），则按引擎的 `migrate_named` 保留原规则摘要。引擎读档时仍会核对摘要和玩家席位。其他存档沿用普通转换标记。
+- 0.5.5 在明文头的 `compatibility` 后增加 `build_version`，先写小端 `u64` 字节数，再写 UTF-8 文本。压缩标记跟在文本之后。布局编号仍决定读写格式。升级时按 `migrate_named` 写入目标版本号，降级到旧版时删除整个字段，同版复制保留原文。
+- 0.5.5 在 `manager_stores` 之后、客户端附加数据之前保存 `saved_laser_trails`，旧存档升级时填 `None`。新增的 Kratos 附加效果和 Phobos 武器状态按引擎默认值填充，包括 1.0 倍属性系数和未指定武器的 `-1` 编号。降级时移除这些字段，并清除 `RulePolicy.flags` 中的 `VERA_PLAYER_HARVEST`（`1 << 35`）。升级不会改变原有采矿收益规则。
+- 0.5.5 新增电脑代管。若 `HouseState.stand_in` 非空，直接删除会丢失玩家席位，工具会拒绝降级。排队的 `Command.HandOver` 和 `Command.Presence` 以及对应的 `CommandRecord` 操作码 `0x3A`、`0x3B` 也会阻止降级。
 
 ## 来源与许可
 
-布局描述、历史表及测试样本来自 [YuriPlanet/vera20k](https://github.com/YuriPlanet/vera20k/tree/1ebc53b1a7bad5f46c19577e611f12b13ff0e1c4)。上游许可和附加条款见 [LICENSE-GPL](https://github.com/YuriPlanet/vera20k/blob/1ebc53b1a7bad5f46c19577e611f12b13ff0e1c4/LICENSE-GPL) 和 [LEGAL.md](https://github.com/YuriPlanet/vera20k/blob/1ebc53b1a7bad5f46c19577e611f12b13ff0e1c4/LEGAL.md)。
+布局描述、历史表及测试样本来自 [YuriPlanet/vera20k](https://github.com/YuriPlanet/vera20k/tree/47d10a14c04746fc26b6b0786b43d6d20e329e82)。上游许可和附加条款见 [LICENSE-GPL](https://github.com/YuriPlanet/vera20k/blob/47d10a14c04746fc26b6b0786b43d6d20e329e82/LICENSE-GPL) 和 [LEGAL.md](https://github.com/YuriPlanet/vera20k/blob/47d10a14c04746fc26b6b0786b43d6d20e329e82/LEGAL.md)。
 
 本项目按正式版整理上游变更历史，补充版本差异并实现双向转换。项目许可见 [LICENSE](../LICENSE)。

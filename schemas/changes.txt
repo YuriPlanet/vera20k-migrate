@@ -268,3 +268,47 @@
 0.5.4 ProjectilePayload ice_charge_cell
 0.5.4 TeamReport approach_time
 0.5.4 WorldMap ice_charges
+0.5.5 AnimDrawRuntime kratos_translucent 00
+0.5.5 AnimObject kratos_visibility 00
+0.5.5 Command @HandOver
+0.5.5 Command @Presence
+0.5.5 DropshipLoadouts choosing
+0.5.5 FootParasite limbo_selected
+0.5.5 FrameCompletion navigation_requests
+0.5.5 GameOptions computer_takeover
+0.5.5 GameSnapshot build_version
+0.5.5 GameSnapshot saved_laser_trails
+0.5.5 GameSnapshotHeader build_version
+0.5.5 GapGeneratorRuntime cloak_field
+0.5.5 GattlingState rate_down_accumulated
+0.5.5 GattlingState rate_down_last_target ffffffff
+0.5.5 GattlingState rate_down_should_update
+0.5.5 HouseBaseState limbo_plants
+0.5.5 HouseState phobos_ai_super_weapon_timer
+0.5.5 HouseState phobos_limbo_buildings
+0.5.5 HouseState phobos_suspended_empulse
+0.5.5 HouseState phobos_sw_shot_counts
+0.5.5 HouseState stand_in
+0.5.5 MindControlLink unit_mind_controlled
+0.5.5 NativeRulesRegistryState kratos_attach_effect_types 010000000000000000
+0.5.5 PathBatch standing
+0.5.5 PathBatch trips
+0.5.5 ProcessedType phobos_initial_strength
+0.5.5 ProcessedType super_weapon_phobos 00000000000000000000000000000000000000000101000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001000000000000000000000000000000000000000000000000010001000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000100000000000000000001000000000000000000ffffffff000000000000000000000000000000000000000000000000000000000000000000000000
+0.5.5 ScenarioSession player_signs
+0.5.5 Seldom can_cloak_during_rearm
+0.5.5 Seldom kratos_attach_effects 00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000f03f000000000000f03f000000000000f03f000000000000f03f000000000000f03f00000000000000000000000000000000000000
+0.5.5 Seldom original_passenger_owner
+0.5.5 Simulation transport_reloaders
+0.5.5 TechnoTypeReferences auto_target_own_position
+0.5.5 TechnoTypeReferences auto_target_own_position_self
+0.5.5 TechnoTypeReferences revenge_weapon
+0.5.5 TechnoTypeReferences revenge_weapon_affects_house
+0.5.5 TechnoTypeReferences warp_in_min_range_weapon
+0.5.5 TechnoTypeReferences warp_in_weapon
+0.5.5 TechnoTypeReferences warp_in_weapon_use_distance_as_damage
+0.5.5 TechnoTypeReferences warp_out_weapon
+0.5.5 WeaponSlots phobos_voice_elite_weapon_attacks
+0.5.5 WeaponSlots phobos_voice_weapon_attacks
+0.5.5 WeaponSlots phobos_weapon_selection ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000100000000ffffffff
+0.5.5 WeaponSlots read_multi_weapon

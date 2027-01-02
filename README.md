@@ -2,7 +2,7 @@
 
 **English** · [简体中文](README.zh-CN.md)
 
-Migrate saves between any two VERA 20K desktop releases from **0.4.0 to 0.5.4**. The app works offline and saves the result as a new file.
+Migrate saves between any two VERA 20K desktop releases from **0.4.0 to 0.5.5**. The app works offline and saves the result as a new file.
 
 ![Save Migrator](docs/preview-en.png)
 
@@ -26,7 +26,9 @@ If your saves are missing, drop the game folder into the window or use **Saves �
 
 **Keep the original save.** Downgrading can discard data that the older version cannot use. Upgrading again cannot restore it.
 
-If a downgrade from 0.5.4 stops at `ModuleSource.ModLayer`, the save references a stacked mod layer or a message for that layer. Use 0.5.4 with the original mods to load the save.
+Before downgrading from 0.5.5, have players take back any seats under computer control. Let pending `HandOver` and `Presence` commands finish, then save again.
+
+If a downgrade to 0.5.3 or earlier stops at `ModuleSource.ModLayer`, the save references a stacked mod layer or a message for that layer. Load the original save in its source version with the same mods.
 
 ## Build and test
 

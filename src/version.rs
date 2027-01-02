@@ -16,6 +16,9 @@ impl Version {
     pub(crate) const DROPSHIPS: Self = Self(13);
     pub(crate) const MOD_LAYERS: Self = Self(14);
     pub(crate) const OFFLINE_PROFILES: Self = Self(14);
+    pub(crate) const BUILD_VERSION: Self = Self(15);
+    pub(crate) const COMPUTER_TAKEOVER: Self = Self(15);
+    pub(crate) const PLAYER_HARVEST: Self = Self(15);
 
     pub fn all() -> impl DoubleEndedIterator<Item = Self> + ExactSizeIterator {
         (0..RELEASES.len()).map(Self)

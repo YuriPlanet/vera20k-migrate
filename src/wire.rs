@@ -184,13 +184,18 @@ impl<'a> Walker<'a> {
                     self.check_module_message(record[7])?;
                 }
                 // Synchronized records carry an opcode instead of a Command enum tag.
-                if edit && self.from >= Version::DROPSHIPS && self.to < Version::DROPSHIPS {
-                    let name = match record[0] {
-                        0x38 => Some("DropshipLoadout"),
-                        0x39 => Some("DropshipDraft"),
+                if edit && self.to < self.from {
+                    let command = match record[0] {
+                        0x38 => Some((Version::DROPSHIPS, "DropshipLoadout")),
+                        0x39 => Some((Version::DROPSHIPS, "DropshipDraft")),
+                        0x3a => Some((Version::COMPUTER_TAKEOVER, "HandOver")),
+                        0x3b => Some((Version::COMPUTER_TAKEOVER, "Presence")),
                         _ => None,
                     };
-                    if let Some(name) = name {
+                    if let Some((since, name)) = command
+                        && self.from >= since
+                        && self.to < since
+                    {
                         bail!(t!(
                             "wire.target_variant",
                             version = self.to,
@@ -299,6 +304,15 @@ impl<'a> Walker<'a> {
 
     fn field(&mut self, owner: &'static str, f: &Field, depth: usize, edit: bool) -> Result<()> {
         let at = self.pos;
+        // migrate_named stamps the target release over the default empty string.
+        if edit && owner == "GameSnapshot" && f.name == "build_version" && self.to >= f.since {
+            if self.from >= f.since {
+                self.visit(&f.kind, "", depth + 1, false)?;
+            }
+            let version = self.to.name().as_bytes();
+            self.replace(at, self.pos, &(version.len() as u64).to_le_bytes())?;
+            return self.replace(self.pos, self.pos, version);
+        }
         if f.since > self.from {
             if edit && f.since <= self.to {
                 self.replace(at, at, &f.fill)?;
@@ -360,6 +374,11 @@ impl<'a> Walker<'a> {
             );
         }
         if drop_field {
+            // The base fields already describe an AI. Only stand_in retains
+            // the original player seat, which older games cannot restore.
+            if owner == "HouseState" && f.name == "stand_in" {
+                ensure!(data[0] == 0, t!("wire.active_takeover", version = self.to));
+            }
             self.removed.insert(f.name);
             return self.replace(at, self.pos, &[]);
         }
@@ -376,6 +395,9 @@ impl<'a> Walker<'a> {
                 }
                 if self.to < Version::WIDE_OVERLAYS {
                     flags &= !(1 << 34);
+                }
+                if self.to < Version::PLAYER_HARVEST {
+                    flags &= !(1 << 35);
                 }
                 if data != flags.to_le_bytes() {
                     self.removed.insert("RulePolicy.flags");
